@@ -1,0 +1,4 @@
+FROM mysql:8.4
+# Attach a Railway volume to THIS service at /app/data before deployment.
+# Use a child directory to keep database files separate from volume metadata.
+CMD ["mysqld", "--datadir=/app/data/mysql", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
