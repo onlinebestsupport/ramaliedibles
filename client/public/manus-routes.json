@@ -1,0 +1,124 @@
+{
+  "routes": [
+    {
+      "path": "/",
+      "title": "Dashboard"
+    },
+    {
+      "path": "/products",
+      "title": "Products"
+    },
+    {
+      "path": "/inventory",
+      "title": "Inventory"
+    },
+    {
+      "path": "/suppliers",
+      "title": "Suppliers"
+    },
+    {
+      "path": "/customers",
+      "title": "Distributors"
+    },
+    {
+      "path": "/purchases",
+      "title": "Purchases"
+    },
+    {
+      "path": "/purchases/new-order",
+      "title": "New purchase order"
+    },
+    {
+      "path": "/purchases/new-bill",
+      "title": "New purchase bill"
+    },
+    {
+      "path": "/purchases/orders/:id",
+      "title": "Purchase order"
+    },
+    {
+      "path": "/purchases/bills/:id",
+      "title": "Purchase bill"
+    },
+    {
+      "path": "/production",
+      "title": "Production"
+    },
+    {
+      "path": "/production/new",
+      "title": "New production batch"
+    },
+    {
+      "path": "/production/:id",
+      "title": "Production batch"
+    },
+    {
+      "path": "/transport",
+      "title": "Transport"
+    },
+    {
+      "path": "/transport/challan/:id",
+      "title": "Dispatch challan"
+    },
+    {
+      "path": "/payments",
+      "title": "Payments"
+    },
+    {
+      "path": "/expenses",
+      "title": "Expenses"
+    },
+    {
+      "path": "/reports",
+      "title": "Reports"
+    },
+    {
+      "path": "/settings",
+      "title": "Settings"
+    },
+    {
+      "path": "/users",
+      "title": "Users and roles"
+    },
+    {
+      "path": "/notifications",
+      "title": "Notifications"
+    },
+    {
+      "path": "/sales/quotations",
+      "title": "Quotations"
+    },
+    {
+      "path": "/sales/quotations/new",
+      "title": "New Quotation"
+    },
+    {
+      "path": "/sales/quotations/:id",
+      "title": "Quotation"
+    },
+    {
+      "path": "/sales/orders",
+      "title": "Sales orders"
+    },
+    {
+      "path": "/sales/orders/new",
+      "title": "New Sales order"
+    },
+    {
+      "path": "/sales/orders/:id",
+      "title": "Sales order"
+    },
+    {
+      "path": "/sales/invoices",
+      "title": "GST invoices"
+    },
+    {
+      "path": "/sales/invoices/new",
+      "title": "New GST invoice"
+    },
+    {
+      "path": "/sales/invoices/:id",
+      "title": "GST invoice"
+    }
+  ]
+}
