@@ -403,6 +403,7 @@ export const users = mysqlTable("users", {
   openId: varchar("openId", { length: 64 }).notNull(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
+  passwordHash: varchar("passwordHash", { length: 255 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: mysqlEnum("role", ['user','admin','accounts','stores','sales']).notNull().default("user"),
   createdAt: timestamp("createdAt").notNull().defaultNow(),
