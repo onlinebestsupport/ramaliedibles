@@ -6,6 +6,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { ENV } from "./env";
 import { initializeOAuth } from "./oauth";
 import { appRouter } from "../routers";
+import type { User } from "../../drizzle/schema";
 
 const app = express();
 
@@ -35,20 +36,21 @@ app.get("/api/debug-static", (_req, res) => {
   });
 });
 
-// Default owner user matching drizzle/schema User shape
-const ownerUser = {
+// Default admin user matching drizzle/schema.ts User type exactly
+const now = new Date();
+const adminUser: User = {
   id: 1,
-  openId: "railway-owner",
-  email: "owner@ramaliedibles.local",
-  name: "Railway Owner",
-  role: "admin",          // <- change to "owner" if your schema uses owner
+  openId: "railway-admin",
+  name: "Railway Admin",
+  email: "admin@ramaliedibles.local",
   loginMethod: "local",
-  createdAt: new Date(),
-  updatedAt: new Date(),
-  lastSignedIn: new Date(),
+  role: "admin",
+  createdAt: now,
+  updatedAt: now,
+  lastSignedIn: now,
 };
 
-// tRPC API with owner session
+// tRPC API with admin session
 app.use(
   "/api/trpc",
   createExpressMiddleware({
@@ -57,7 +59,7 @@ app.use(
       ({
         req: null,
         res: null,
-        user: ownerUser,
+        user: adminUser,
       }) as any,
   })
 );
