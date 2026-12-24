@@ -1,9 +1,28 @@
-import { useAuth } from "@/_core/hooks/useAuth";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { LogoMark, Wordmark } from "@/components/erp/kit";
-import { startLogin } from "@/const";
 import { Package, Receipt, Truck, BarChart3 } from "lucide-react";
+import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
+
 export function LoginScreen() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const { refresh } = useAuth();
+
+  const login = trpc.auth.login.useMutation({
+    onSuccess: async (res: any) => {
+      if (res?.success) {
+        await refresh();
+      } else {
+        setError(res?.error || "Invalid email or password");
+      }
+    },
+    onError: () => setError("Login failed. Please try again."),
+  });
+
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-2">
       <div className="hidden lg:flex bg-olive text-olive-foreground p-12 flex-col justify-between relative overflow-hidden">
@@ -24,8 +43,7 @@ export function LoginScreen() {
           </p>
           <h1 className="font-display text-4xl font-bold leading-tight">
             Every litre pressed.
-            <br />
-            Every rupee accounted for.
+            <br /> Every rupee accounted for.
           </h1>
           <p className="text-[#D8D2B5] mt-5 max-w-md">
             Purchase, pack, sell and dispatch—with stock and accounts in one
@@ -68,21 +86,47 @@ export function LoginScreen() {
             Open your company ledger
           </h2>
           <p className="mt-4 text-sm text-muted-foreground">
-            Sign in with your Manus account. Your staff role determines which
-            ledgers you can view and update.
+            Sign in with your email and password. Your staff role determines
+            which ledgers you can view and update.
           </p>
-          <Button onClick={() => startLogin()} className="w-full h-11 mt-7">
-            Staff sign in
-          </Button>
-          <p className="mt-4 text-xs text-muted-foreground">
-            The first staff sign-in becomes Admin. Additional staff await role
-            assignment in Users & roles.
-          </p>
+
+          <form
+            className="mt-7 space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setError("");
+              login.mutate({ email, password });
+            }}
+          >
+            <Input
+              type="email"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            <Input
+              type="password"
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            {error && <p className="text-sm text-red-600">{error}</p>}
+            <Button
+              type="submit"
+              className="w-full h-11"
+              disabled={login.isPending}
+            >
+              {login.isPending ? "Signing in..." : "Staff sign in"}
+            </Button>
+          </form>
         </div>
       </div>
     </div>
   );
 }
+
 export function AwaitingAccess() {
   const { user, logout, refresh } = useAuth();
   return (
