@@ -35,24 +35,46 @@ app.get("/api/debug-static", (_req, res) => {
   });
 });
 
-// tRPC API with a default local staff session (Railway testing bypass)
+// Full owner/admin user session for Railway (unlocks all ERP sections)
+const ownerUser = {
+  id: 1,
+  openId: "railway-owner",
+  email: "owner@ramaliedibles.local",
+  name: "Railway Owner",
+  role: "owner",
+  staffRole: "owner",
+  isAdmin: true,
+  isOwner: true,
+  loginMethod: "local",
+  permissions: [
+    "all",
+    "admin",
+    "owner",
+    "sales",
+    "purchases",
+    "inventory",
+    "production",
+    "reports",
+    "settings",
+    "users",
+    "billing",
+    "gst",
+  ],
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  lastSignedIn: new Date(),
+};
+
+// tRPC API with owner session
 app.use(
   "/api/trpc",
   createExpressMiddleware({
     router: appRouter,
     createContext: () =>
       ({
-        user: {
-          id: 1,
-          openId: "railway-owner",
-          email: "owner@ramaliedibles.local",
-          name: "Railway Owner",
-          role: "owner",
-          loginMethod: "local",
-          createdAt: new Date(),
-          updatedAt: new Date(),
-          lastSignedIn: new Date(),
-        },
+        user: ownerUser,
+        staff: ownerUser,
+        session: { user: ownerUser },
         req: null,
         res: null,
       }) as any,
