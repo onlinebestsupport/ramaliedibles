@@ -7,7 +7,9 @@ import { ENV } from "./_core/env";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 
-const secret = new TextEncoder().encode(ENV.JWT_SECRET || "railway-fallback-secret");
+const secret = new TextEncoder().encode(
+  ENV.JWT_SECRET || "railway-fallback-secret-change-me"
+);
 
 export async function hashPassword(password: string) {
   return bcrypt.hash(password, 10);
@@ -35,7 +37,11 @@ export async function verifySession(token: string): Promise<number | null> {
 }
 
 export async function findUserByEmail(email: string) {
-  const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, email))
+    .limit(1);
   return user ?? null;
 }
 
@@ -44,15 +50,20 @@ export async function findUserById(id: number) {
   return user ?? null;
 }
 
-export async function loginHandler(req: any, res: any, email: string, password: string) {
+export async function loginHandler(
+  req: any,
+  res: any,
+  email: string,
+  password: string
+) {
   const user = await findUserByEmail(email);
   if (!user || !user.passwordHash) {
-    return { success: false, error: "Invalid email or password" };
+    return { success: false, error: "Invalid email or password" } as const;
   }
 
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) {
-    return { success: false, error: "Invalid email or password" };
+    return { success: false, error: "Invalid email or password" } as const;
   }
 
   const token = await signSession(user.id);
@@ -61,7 +72,10 @@ export async function loginHandler(req: any, res: any, email: string, password: 
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 
-  await db.update(users).set({ lastSignedIn: new Date() }).where(eq(users.id, user.id));
+  await db
+    .update(users)
+    .set({ lastSignedIn: new Date() })
+    .where(eq(users.id, user.id));
 
-  return { success: true, user };
+  return { success: true, user } as const;
 }
