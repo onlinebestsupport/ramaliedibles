@@ -35,31 +35,14 @@ app.get("/api/debug-static", (_req, res) => {
   });
 });
 
-// Full owner/admin user session for Railway (unlocks all ERP sections)
+// Default owner user matching drizzle/schema User shape
 const ownerUser = {
   id: 1,
   openId: "railway-owner",
   email: "owner@ramaliedibles.local",
   name: "Railway Owner",
-  role: "owner",
-  staffRole: "owner",
-  isAdmin: true,
-  isOwner: true,
+  role: "admin",          // <- change to "owner" if your schema uses owner
   loginMethod: "local",
-  permissions: [
-    "all",
-    "admin",
-    "owner",
-    "sales",
-    "purchases",
-    "inventory",
-    "production",
-    "reports",
-    "settings",
-    "users",
-    "billing",
-    "gst",
-  ],
   createdAt: new Date(),
   updatedAt: new Date(),
   lastSignedIn: new Date(),
@@ -72,11 +55,9 @@ app.use(
     router: appRouter,
     createContext: () =>
       ({
-        user: ownerUser,
-        staff: ownerUser,
-        session: { user: ownerUser },
         req: null,
         res: null,
+        user: ownerUser,
       }) as any,
   })
 );
