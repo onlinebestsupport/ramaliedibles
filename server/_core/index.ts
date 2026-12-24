@@ -6,7 +6,6 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { ENV } from "./env";
 import { initializeOAuth } from "./oauth";
 import { appRouter } from "../routers";
-import { createContext } from "../context";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,10 +15,8 @@ const app = express();
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 
-// Manus OAuth disabled safely for Railway
 initializeOAuth();
 
-// Railway health check
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
@@ -29,20 +26,18 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-// tRPC API for the Oil ERP
+// Inline empty context to bypass missing createContext export
 app.use(
   "/api/trpc",
   createExpressMiddleware({
     router: appRouter,
-    createContext,
+    createContext: () => ({}),
   })
 );
 
-// Serve the built React frontend in production
 const clientDist = path.resolve(__dirname, "../../dist/public");
 app.use(express.static(clientDist));
 
-// SPA fallback for React Router (excluding /api routes)
 app.get("*", (req, res, next) => {
   if (req.path.startsWith("/api")) return next();
   res.sendFile(path.join(clientDist, "index.html"));
