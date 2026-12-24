@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import cookieParser from "cookie-parser";
 import path from "node:path";
 import fs from "node:fs";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -12,6 +13,7 @@ const app = express();
 
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
 
 // Manus OAuth disabled safely for Railway
 initializeOAuth();
