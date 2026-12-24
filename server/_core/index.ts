@@ -25,19 +25,8 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-// tRPC API for the Oil ERP (inline context until auth is migrated)
-app.use(
-  "/api/trpc",
-  createExpressMiddleware({
-    router: appRouter,
-    createContext: () => ({}),
-  })
-);
-
-// Resolve frontend build output correctly from /app/dist/public
+// Debug static check
 const clientDist = path.resolve(process.cwd(), "dist/public");
-
-// Debug endpoint to confirm static path exists
 app.get("/api/debug-static", (_req, res) => {
   res.json({
     clientDist,
@@ -45,6 +34,30 @@ app.get("/api/debug-static", (_req, res) => {
     hasIndex: fs.existsSync(path.join(clientDist, "index.html")),
   });
 });
+
+// tRPC API with a default local staff session (Railway testing bypass)
+app.use(
+  "/api/trpc",
+  createExpressMiddleware({
+    router: appRouter,
+    createContext: () =>
+      ({
+        user: {
+          id: 1,
+          openId: "railway-owner",
+          email: "owner@ramaliedibles.local",
+          name: "Railway Owner",
+          role: "owner",
+          loginMethod: "local",
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          lastSignedIn: new Date(),
+        },
+        req: null,
+        res: null,
+      }) as any,
+  })
+);
 
 // Serve built React frontend
 app.use(express.static(clientDist));
