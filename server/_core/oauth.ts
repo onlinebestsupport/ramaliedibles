@@ -1,5 +1,5 @@
 // Manus OAuth removed for Railway deployment.
-// Replace this with email/password or external auth provider when ready.
+// Replace with email/password or external auth provider when ready.
 
 export function initializeOAuth(): void {
   console.log("[OAuth] Manus OAuth disabled (Railway deployment).");
