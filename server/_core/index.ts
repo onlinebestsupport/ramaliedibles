@@ -16,7 +16,7 @@ const app = express();
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 
-// Disable Manus OAuth safely (no error on boot)
+// Manus OAuth disabled safely for Railway
 initializeOAuth();
 
 // Railway health check
