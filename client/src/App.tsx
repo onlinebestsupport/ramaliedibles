@@ -59,6 +59,7 @@ function Root() {
 function Router() {
   return (
     <Switch>
+      <Route path="/" component={Root} />
       <Route path="/dashboard" component={Root} />
       <Route path="/products">
         <Access module="products">
