@@ -37,7 +37,8 @@ function Product360({
 
 export function ClientPortal() {
   const { user, logout } = useAuth();
-  const { data: products = [] } = trpc.storefront.listProducts.useQuery();
+  const { data: products = [], isLoading, error } =
+    trpc.storefront.listProducts.useQuery();
   const { data: stock = [] } = trpc.storefront.stockSummary.useQuery();
 
   const stockFor = (productId: number) =>
@@ -46,18 +47,25 @@ export function ClientPortal() {
       .reduce((sum: number, s: any) => sum + Number(s.qty ?? 0), 0);
 
   const requestOrder = (p: any) => {
-    const msg = `Order enquiry for ${p.name} (₹${p.salePrice}) by ${user?.name ?? "Client"} (${user?.email ?? ""})`;
-    // Simple notification via existing notifications table (optional tRPC call can be added later)
+    const msg = `Order enquiry for ${p.name} (₹${p.salePrice}) by ${
+      user?.name ?? "Client"
+    } (${user?.email ?? ""})`;
     console.log(msg);
-    alert(`${msg}\n\nPlease contact Ramali Edibles to confirm your order.`);
+    alert(
+      `${msg}\n\nPlease contact Ramali Edibles to confirm your order.`
+    );
   };
 
   return (
     <div className="min-h-screen bg-[#FAF8F1] p-6">
       <header className="flex justify-between items-center mb-8">
         <div>
-          <h1 className="text-2xl font-bold">Welcome, {user?.name ?? "Client"}</h1>
-          <p className="text-sm text-muted-foreground">Available stock & products</p>
+          <h1 className="text-2xl font-bold">
+            Welcome, {user?.name ?? "Client"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Available stock & products
+          </p>
         </div>
         <div className="flex gap-4">
           <Link href="/store">
@@ -68,6 +76,23 @@ export function ClientPortal() {
           </button>
         </div>
       </header>
+
+      {isLoading && (
+        <p className="text-sm text-muted-foreground">Loading products...</p>
+      )}
+
+      {error && (
+        <p className="text-sm text-red-600">
+          Could not load products: {error.message}
+        </p>
+      )}
+
+      {!isLoading && !error && products.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          No products are visible to clients yet. Please ask the admin to mark
+          finished products as visible.
+        </p>
+      )}
 
       <div className="grid gap-6 md:grid-cols-3">
         {products.map((p: any) => {
@@ -81,7 +106,9 @@ export function ClientPortal() {
               <Product360 frames={frames} fallback={p.imageUrl} />
               <h2 className="mt-3 font-semibold">{p.name}</h2>
               <p className="text-sm text-muted-foreground">{p.oilType}</p>
-              {p.description && <p className="text-xs mt-1">{p.description}</p>}
+              {p.description && (
+                <p className="text-xs mt-1">{p.description}</p>
+              )}
               <p className="mt-1 font-bold">₹{p.salePrice}</p>
               <p className="text-xs text-muted-foreground mt-1">
                 Stock: {qty} {p.stockUnit}
