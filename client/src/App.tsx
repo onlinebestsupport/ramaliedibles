@@ -126,28 +126,57 @@ function Router() {
           <Production />
         </Access>
       </Route>
-      {(["quotations", "orders", "invoices"] as const).flatMap((plural, i) => {
-        const type = (["quotation", "order", "invoice"] as const)[i];
-        return [
-          <Route key={`${plural}-new`} path={`/sales/${plural}/new`}>
-            <Access module="sales">
-              <SalesForm type={type} />
-            </Access>
-          </Route>,
-          <Route key={`${plural}-detail`} path={`/sales/${plural}/:id`}>
-            {p => (
-              <Access module="sales">
-                <SalesView type={type} id={Number(p.id)} />
-              </Access>
-            )}
-          </Route>,
-          <Route key={plural} path={`/sales/${plural}`}>
-            <Access module="sales">
-              <SalesList type={type} />
-            </Access>
-          </Route>,
-        ];
-      })}
+      <Route path="/sales/quotations/new">
+        <Access module="sales">
+          <SalesForm type="quotation" />
+        </Access>
+      </Route>
+      <Route path="/sales/quotations/:id">
+        {p => (
+          <Access module="sales">
+            <SalesView type="quotation" id={Number(p.id)} />
+          </Access>
+        )}
+      </Route>
+      <Route path="/sales/quotations">
+        <Access module="sales">
+          <SalesList type="quotation" />
+        </Access>
+      </Route>
+      <Route path="/sales/orders/new">
+        <Access module="sales">
+          <SalesForm type="order" />
+        </Access>
+      </Route>
+      <Route path="/sales/orders/:id">
+        {p => (
+          <Access module="sales">
+            <SalesView type="order" id={Number(p.id)} />
+          </Access>
+        )}
+      </Route>
+      <Route path="/sales/orders">
+        <Access module="sales">
+          <SalesList type="order" />
+        </Access>
+      </Route>
+      <Route path="/sales/invoices/new">
+        <Access module="sales">
+          <SalesForm type="invoice" />
+        </Access>
+      </Route>
+      <Route path="/sales/invoices/:id">
+        {p => (
+          <Access module="sales">
+            <SalesView type="invoice" id={Number(p.id)} />
+          </Access>
+        )}
+      </Route>
+      <Route path="/sales/invoices">
+        <Access module="sales">
+          <SalesList type="invoice" />
+        </Access>
+      </Route>
       <Route path="/transport/challan/:id">
         {p => (
           <Access module="transport">
@@ -225,7 +254,6 @@ function Content() {
     return (
       <Switch>
         <Route path="/portal" component={ClientPortal} />
-        <Route path="/client-auth" component={ClientAuth} />
         <Route>
           <Redirect to="/portal" />
         </Route>
