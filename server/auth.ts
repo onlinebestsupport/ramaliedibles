@@ -58,6 +58,27 @@ export async function findUserById(id: number) {
   return user ?? null;
 }
 
+export async function registerClient(email: string, password: string, name: string) {
+  const db = await requireDb();
+  const existing = await findUserByEmail(email);
+  if (existing) {
+    return { success: false, error: "Email already registered" } as const;
+  }
+
+  const hash = await hashPassword(password);
+  await db.insert(users).values({
+    openId: `client-${Date.now()}`,
+    name,
+    email,
+    passwordHash: hash,
+    loginMethod: "password",
+    role: "user",
+    isClient: true,
+  } as any);
+
+  return { success: true } as const;
+}
+
 export async function loginHandler(
   req: any,
   res: any,
