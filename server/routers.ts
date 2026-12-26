@@ -3,7 +3,8 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
-import { loginHandler } from "./auth";
+import { loginHandler, registerClient } from "./auth";
+import { storefrontRouter } from "./erp/storefront";
 import {
   settingsRouter,
   usersRouter,
@@ -35,6 +36,18 @@ export const appRouter = router({
         return loginHandler(ctx.req, ctx.res, input.email, input.password);
       }),
 
+    register: publicProcedure
+      .input(
+        z.object({
+          email: z.string().email(),
+          password: z.string().min(6),
+          name: z.string().min(1),
+        })
+      )
+      .mutation(async ({ input }) =>
+        registerClient(input.email, input.password, input.name)
+      ),
+
     logout: publicProcedure.mutation(({ ctx }) => {
       ctx.res.clearCookie(COOKIE_NAME, {
         ...getSessionCookieOptions(ctx.req),
@@ -43,6 +56,7 @@ export const appRouter = router({
       return { success: true } as const;
     }),
   }),
+  storefront: storefrontRouter,
   settings: settingsRouter,
   users: usersRouter,
   godowns: godownsRouter,
