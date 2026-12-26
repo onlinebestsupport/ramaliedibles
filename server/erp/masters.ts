@@ -94,6 +94,10 @@ const productInput = z.object({
   purchasePrice: money,
   reorderLevel: z.number().finite().min(0),
   active: z.boolean(),
+  imageUrl: z.string().trim().max(500).optional().nullable(),
+  images360: z.string().optional().nullable(),
+  visibleToClients: z.boolean().optional(),
+  description: z.string().trim().max(4000).optional().nullable(),
 });
 
 async function partyBalances(kind: "supplier" | "customer") {
@@ -308,7 +312,11 @@ export const settingsRouter = router({
     .mutation(async () => {
       const d = await db();
       await d.transaction(async tx => {
-        await tx.select().from(companySettings).where(eq(companySettings.id,1)).for("update");
+        await tx
+          .select()
+          .from(companySettings)
+          .where(eq(companySettings.id, 1))
+          .for("update");
         await tx.delete(stockLedger);
         await tx.delete(salesDocItems);
         await tx.delete(salesDocs);
@@ -350,6 +358,7 @@ export const usersRouter = router({
         name: users.name,
         email: users.email,
         role: users.role,
+        isClient: users.isClient,
         createdAt: users.createdAt,
         lastSignedIn: users.lastSignedIn,
       })
@@ -411,6 +420,7 @@ const godownInput = z.object({
   isDefault: z.boolean(),
   active: z.boolean(),
 });
+
 export const godownsRouter = router({
   list: guard("inventory", "read").query(async () =>
     (await db())
@@ -425,7 +435,7 @@ export const godownsRouter = router({
       return d.transaction(async tx => {
         if (input.isDefault) await tx.update(godowns).set({ isDefault: false });
         if (input.id) {
-          const [row] = await tx
+          await tx
             .update(godowns)
             .set({
               name: input.name,
@@ -470,6 +480,7 @@ export const productsRouter = router({
         .where(filters.length ? and(...filters) : undefined)
         .orderBy(desc(products.active), products.name);
     }),
+
   upsert: guard("products", "write")
     .input(productInput)
     .mutation(async ({ input }) => {
@@ -501,15 +512,88 @@ export const productsRouter = router({
           }
           await tx
             .update(products)
-            .set({ ...input, id: undefined })
+            .set({
+              sku: input.sku,
+              name: input.name,
+              oilType: input.oilType,
+              kind: input.kind,
+              stockUnit: input.stockUnit,
+              packSize: input.packSize,
+              packUnit: input.packUnit,
+              density: input.density,
+              hsnCode: input.hsnCode,
+              gstRate: input.gstRate,
+              salePrice: input.salePrice,
+              mrp: input.mrp,
+              purchasePrice: input.purchasePrice,
+              reorderLevel: input.reorderLevel,
+              active: input.active,
+              imageUrl: input.imageUrl,
+              images360: input.images360,
+              visibleToClients: input.visibleToClients ?? true,
+              description: input.description,
+            })
             .where(eq(products.id, input.id));
           return { id: input.id };
         }
-        const result = await tx
-          .insert(products)
-          .values({ ...input, id: undefined });
+        const result = await tx.insert(products).values({
+          sku: input.sku,
+          name: input.name,
+          oilType: input.oilType,
+          kind: input.kind,
+          stockUnit: input.stockUnit,
+          packSize: input.packSize,
+          packUnit: input.packUnit,
+          density: input.density,
+          hsnCode: input.hsnCode,
+          gstRate: input.gstRate,
+          salePrice: input.salePrice,
+          mrp: input.mrp,
+          purchasePrice: input.purchasePrice,
+          reorderLevel: input.reorderLevel,
+          active: input.active,
+          imageUrl: input.imageUrl,
+          images360: input.images360,
+          visibleToClients: input.visibleToClients ?? true,
+          description: input.description,
+        });
         return { id: Number(result[0].insertId) };
       });
+    }),
+
+  toggleVisibility: guard("products", "write")
+    .input(z.object({ id, visible: z.boolean() }))
+    .mutation(async ({ input }) => {
+      const d = await db();
+      await d
+        .update(products)
+        .set({ visibleToClients: input.visible })
+        .where(eq(products.id, input.id));
+      return { success: true };
+    }),
+
+  updateImages: guard("products", "write")
+    .input(
+      z.object({
+        id,
+        imageUrl: z.string().trim().max(500).optional().nullable(),
+        images360: z.array(z.string().trim().max(500)).optional(),
+        description: z.string().trim().max(4000).optional().nullable(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const d = await db();
+      await d
+        .update(products)
+        .set({
+          imageUrl: input.imageUrl,
+          images360: input.images360
+            ? JSON.stringify(input.images360)
+            : undefined,
+          description: input.description,
+        })
+        .where(eq(products.id, input.id));
+      return { success: true };
     }),
 });
 
@@ -526,6 +610,7 @@ const customerInput = z.object({
   creditDays: z.number().int().min(0).max(365),
   priceListId: id.optional().nullable(),
 });
+
 export const suppliersRouter = router({
   list: guard("suppliers", "read").query(() => partyBalances("supplier")),
   options: guard("suppliers", "read").query(async () =>
@@ -556,6 +641,7 @@ export const suppliersRouter = router({
       return { id: Number(result[0].insertId) };
     }),
 });
+
 export const customersRouter = router({
   list: guard("customers", "read").query(() => partyBalances("customer")),
   options: guard("customers", "read").query(async () =>
@@ -594,6 +680,7 @@ const priceListInput = z.object({
   description: z.string().trim().max(300).optional().nullable(),
   items: z.array(z.object({ productId: id, rate: money })).max(1000),
 });
+
 export const priceListsRouter = router({
   list: guard("customers", "read").query(async () => {
     const d = await db();
