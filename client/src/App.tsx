@@ -278,6 +278,7 @@ function PublicRouter() {
       <Switch>
         <Route path="/" component={Storefront} />
         <Route path="/client-auth" component={ClientAuth} />
+        <Route path="/login" component={LoginScreen} />
         <Route>
           <Redirect to="/" />
         </Route>
