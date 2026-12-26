@@ -2,8 +2,15 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 
-function Product360({ frames, fallback }: { frames: string[]; fallback?: string | null }) {
+function Product360({
+  frames,
+  fallback,
+}: {
+  frames: string[];
+  fallback?: string | null;
+}) {
   const [idx, setIdx] = useState(0);
+
   if (!frames?.length) {
     return fallback ? (
       <img src={fallback} alt="product" className="w-full rounded-xl" />
@@ -11,6 +18,7 @@ function Product360({ frames, fallback }: { frames: string[]; fallback?: string 
       <div className="w-full h-64 bg-muted rounded-xl" />
     );
   }
+
   return (
     <div className="relative select-none">
       <img src={frames[idx]} alt="360 view" className="w-full rounded-xl" />
@@ -33,9 +41,14 @@ export function Storefront() {
     <div className="min-h-screen bg-[#FAF8F1] p-6">
       <header className="flex justify-between items-center mb-8">
         <h1 className="text-3xl font-bold text-olive">Ramali Edibles</h1>
-        <Link href="/client-auth">
-          <a className="underline">Client Login / Sign Up</a>
-        </Link>
+        <div className="flex gap-4">
+          <Link href="/client-auth">
+            <a className="underline">Client Login / Sign Up</a>
+          </Link>
+          <Link href="/login">
+            <a className="underline">Staff Login</a>
+          </Link>
+        </div>
       </header>
 
       <div className="grid gap-6 md:grid-cols-3">
