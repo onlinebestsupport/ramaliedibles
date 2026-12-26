@@ -254,6 +254,7 @@ function Content() {
     return (
       <Switch>
         <Route path="/portal" component={ClientPortal} />
+        <Route path="/store" component={Storefront} />
         <Route>
           <Redirect to="/portal" />
         </Route>
@@ -276,9 +277,9 @@ function PublicRouter() {
   if (!user) {
     return (
       <Switch>
-        <Route path="/" component={Storefront} />
+        <Route path="/" component={LoginScreen} />
+        <Route path="/store" component={Storefront} />
         <Route path="/client-auth" component={ClientAuth} />
-        <Route path="/login" component={LoginScreen} />
         <Route>
           <Redirect to="/" />
         </Route>
