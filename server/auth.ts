@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 import { eq } from "drizzle-orm";
-import { db } from "./db";
+import { getDb } from "./db";
 import { users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import { COOKIE_NAME } from "@shared/const";
@@ -10,6 +10,12 @@ import { getSessionCookieOptions } from "./_core/cookies";
 const secret = new TextEncoder().encode(
   ENV.JWT_SECRET || "railway-fallback-secret-change-me"
 );
+
+async function requireDb() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is unavailable");
+  return db;
+}
 
 export async function hashPassword(password: string) {
   return bcrypt.hash(password, 10);
@@ -37,6 +43,7 @@ export async function verifySession(token: string): Promise<number | null> {
 }
 
 export async function findUserByEmail(email: string) {
+  const db = await requireDb();
   const [user] = await db
     .select()
     .from(users)
@@ -46,6 +53,7 @@ export async function findUserByEmail(email: string) {
 }
 
 export async function findUserById(id: number) {
+  const db = await requireDb();
   const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
   return user ?? null;
 }
@@ -72,6 +80,7 @@ export async function loginHandler(
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 
+  const db = await requireDb();
   await db
     .update(users)
     .set({ lastSignedIn: new Date() })
