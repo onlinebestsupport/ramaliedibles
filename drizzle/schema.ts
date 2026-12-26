@@ -199,6 +199,10 @@ export const products = mysqlTable("products", {
   avgCost: decimal("avgCost", {precision: 14, scale: 2, mode: "number"}).notNull().default(0),
   reorderLevel: decimal("reorderLevel", {precision: 16, scale: 3, mode: "number"}).notNull().default(0),
   active: boolean("active").notNull().default(true),
+  imageUrl: varchar("imageUrl", { length: 500 }),
+  images360: text("images360"),
+  visibleToClients: boolean("visibleToClients").notNull().default(true),
+  description: text("description"),
   createdAt: timestamp("createdAt").notNull().defaultNow(),
 }, (table) => [
   uniqueIndex("products_sku_uq").on(table.sku)
@@ -406,6 +410,7 @@ export const users = mysqlTable("users", {
   passwordHash: varchar("passwordHash", { length: 255 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: mysqlEnum("role", ['user','admin','accounts','stores','sales']).notNull().default("user"),
+  isClient: boolean("isClient").notNull().default(false),
   createdAt: timestamp("createdAt").notNull().defaultNow(),
   updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
   lastSignedIn: timestamp("lastSignedIn").notNull().defaultNow(),
