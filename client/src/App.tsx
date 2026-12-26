@@ -145,3 +145,130 @@ function Router() {
             <Access module="sales">
               <SalesList type={type} />
             </Access>
+          </Route>,
+        ];
+      })}
+      <Route path="/transport/challan/:id">
+        {p => (
+          <Access module="transport">
+            <Challan id={Number(p.id)} />
+          </Access>
+        )}
+      </Route>
+      <Route path="/transport">
+        <Access module="transport">
+          <Transport />
+        </Access>
+      </Route>
+      <Route path="/payments">
+        <Access module="payments">
+          <Payments />
+        </Access>
+      </Route>
+      <Route path="/expenses">
+        <Access module="expenses">
+          <Expenses />
+        </Access>
+      </Route>
+      <Route path="/reports">
+        <Access module="reports">
+          <Reports />
+        </Access>
+      </Route>
+      <Route path="/settings">
+        <Access module="settings">
+          <Settings />
+        </Access>
+      </Route>
+      <Route path="/users">
+        <Access module="users">
+          <Users />
+        </Access>
+      </Route>
+      <Route path="/notifications">
+        <Access module="dashboard">
+          <Notifications />
+        </Access>
+      </Route>
+      <Route path="/404" component={NotFound} />
+      <Route component={NotFound} />
+    </Switch>
+  );
+}
+
+function Content() {
+  const { user, loading, error, refresh } = useAuth();
+
+  if (loading)
+    return (
+      <div className="max-w-xl mx-auto p-8">
+        <LoadingBlock />
+      </div>
+    );
+
+  if (error)
+    return (
+      <div className="max-w-lg m-auto p-8">
+        <h1 className="font-display text-xl">Unable to open the ledger</h1>
+        <p className="my-4 text-muted-foreground">
+          We could not verify your staff session. Please retry.
+        </p>
+        <button className="underline text-primary" onClick={() => refresh()}>
+          Retry sign-in check
+        </button>
+      </div>
+    );
+
+  if (!user) return <LoginScreen />;
+
+  if (user.isClient) {
+    return (
+      <Switch>
+        <Route path="/portal" component={ClientPortal} />
+        <Route path="/client-auth" component={ClientAuth} />
+        <Route>
+          <Redirect to="/portal" />
+        </Route>
+      </Switch>
+    );
+  }
+
+  if (user.role === "user") return <AwaitingAccess />;
+
+  return (
+    <AppShell>
+      <Router />
+    </AppShell>
+  );
+}
+
+function PublicRouter() {
+  const { user } = useAuth();
+
+  if (!user) {
+    return (
+      <Switch>
+        <Route path="/" component={Storefront} />
+        <Route path="/client-auth" component={ClientAuth} />
+        <Route>
+          <Redirect to="/" />
+        </Route>
+      </Switch>
+    );
+  }
+
+  return <Content />;
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <ThemeProvider defaultTheme="light">
+        <TooltipProvider>
+          <Toaster richColors />
+          <PublicRouter />
+        </TooltipProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
+  );
+}
