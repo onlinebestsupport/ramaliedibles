@@ -1,9 +1,9 @@
 # Ramali Edibles — Oil Ledger ERP & Storefront Architecture
 
-> Last updated: 2026-12-26  
-> Repository: `onlinebestsupport/ramaliedibles`  
-> Deployment: Railway (`https://ramaliedibles.up.railway.app`)  
-> Database: Railway MySQL (`mysql-volume` mounted at `/app/data`)
+> Last updated: 2026-12-27<br>
+> Repository: `onlinebestsupport/ramaliedibles`<br>
+> Deployment: Railway (`https://ramaliedibles.up.railway.app`)<br>
+> Database: one Railway MySQL service (`mysql-volume` mounted at `/var/lib/mysql`)
 
 ---
 
@@ -14,7 +14,7 @@ Ramali Edibles is an **Edible Oil ERP + Public Client Storefront** built with:
 - **Frontend:** React 19 + Vite + TypeScript + Wouter + shadcn/ui + Tailwind CSS
 - **Backend:** Express + tRPC v11 + Drizzle ORM + MySQL (`mysql2`)
 - **Auth:** Email/password (bcrypt) + JWT cookie sessions (Manus OAuth disabled)
-- **Deploy:** Railway (web service `ramali_edibles` + `MySQL` service), Dockerfiles, Railway volume
+- **Deploy:** Railway (web service `ramali_edibles` using `Dockerfile.railway` + official `MySQL` template), persistent database volume
 - **Package manager:** pnpm 10.18.0 (Node 22)
 
 Two user experiences share one deployment:

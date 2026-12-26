@@ -1,50 +1,51 @@
 # Oil Ledger — Ramali Edibles ERP
 
-Full React/Express/tRPC/Drizzle source for multi-unit edible-oil inventory, purchases, manufacturing/packing, distributors, GST quotations/orders/invoices, transport, payments, expenses, notifications and financial reports.
+React/Express/tRPC/Drizzle application for multi-unit edible-oil inventory, purchases, manufacturing and packing, distributors, GST quotations/orders/invoices, transport, payments, expenses, notifications and financial reports. The repository also includes a public storefront and client portal.
 
-## Railway export status
+## Supported production setup
 
-This package includes the complete saved application source, lockfile, assets, schema, tests and Railway-specific Dockerfiles. The database configuration keeps MySQL and stores its data inside a Railway volume mounted at `/app/data` on the **MySQL service**.
+Use one Railway MySQL database for the application. The web service and database service are separate services, not two databases.
 
-**Authentication has not been migrated.** The application still uses Manus sign-in, which cannot complete on a Railway domain. Replace it with email/password login or an external authentication provider before using this deployment for business records. No fake login or authentication bypass is included.
+| Component | Configuration |
+| --- | --- |
+| Web service | `ramali_edibles`, built with `Dockerfile.railway` |
+| Database service | Railway's `MySQL` template, using the official MySQL image |
+| Database storage | `mysql-volume` attached to **MySQL**, mounted at `/var/lib/mysql` |
+| Connection | Web service `DATABASE_URL` references the MySQL service's private connection URL |
+| Authentication | Email/password with bcrypt and JWT cookie sessions; Manus OAuth is disabled in the Railway server |
+| Public application | https://ramaliedibles.up.railway.app |
 
-No passwords, API keys, live environment files, Git history, dependencies or live database records are included. Existing sample/business records remain in the Manus database. The SQL file creates empty tables; it is not a data backup.
+Keep the existing database service, volume and connection variables. Do not recreate the database, rename a populated volume mount or replace business records with an empty schema. Database access uses the MySQL network connection; the web service does not open the database's data directory directly.
 
-## Repository upload
+Read [the Railway deployment guide](deploy/railway/README.md) for the supported configuration, startup behavior and backup requirements. The root `Dockerfile` belongs to the original Manus build; Railway explicitly uses `Dockerfile.railway` for the web service.
 
-Extract the ZIP. Upload the **contents** of the `oil-ledger` folder to the root of your GitHub repository. `package.json`, `pnpm-lock.yaml`, `client/`, `server/`, `shared/`, `drizzle/`, `Dockerfile.railway` and `Dockerfile.mysql` must be at the repository root. Include hidden configuration files and the `patches/` folder. Prefer a private repository. Do not upload the ZIP itself as your application source.
+## Safe startup and database changes
 
-For an existing repository, preserve its Git history and your unrelated files. Never commit `.env` files or replace existing data with this empty schema without a backup.
+`node scripts/railway-start.mjs` waits for MySQL connectivity and starts the production server. It does **not** create, alter, drop or synchronize database tables. `node scripts/railway-start.mjs --check-db` checks connectivity without starting the web server.
 
-## Railway setup
+The existing production schema is already initialized. Prepare future schema changes as reviewed migrations, test them on an isolated database, and take a recoverable backup before applying them. Never run destructive schema synchronization automatically during web startup.
 
-Read [deploy/railway/README.md](deploy/railway/README.md) for the service configuration, variables, volume mounting, initial schema setup, health check, domain and backups.
+## Development
 
-There are two services: Oil Ledger (web) and MySQL (database). Use `Dockerfile.railway` for web and `Dockerfile.mysql` for MySQL. Railway's Dockerfile path variable selects the correct file for each service. The original `Dockerfile` is retained for the existing Manus version.
-
-## Development commands
-
-Use Node.js 22 and pnpm 10.18.0.
+Use Node.js 22 and pnpm 10.18.0. Railway's web Dockerfile supplies its build and startup commands.
 
 ```bash
 corepack enable
 corepack prepare pnpm@10.18.0 --activate
-pnpm install --frozen-lockfile
+pnpm install --no-frozen-lockfile
 pnpm check
 pnpm test
 pnpm build
 ```
 
-`pnpm dev` starts development mode. `pnpm start` serves an existing production build. `node scripts/railway-start.mjs` waits for MySQL, creates missing tables non-destructively, then starts production mode. `node scripts/railway-start.mjs --schema-only` only initializes the schema.
+`pnpm dev` starts development mode. `pnpm start` serves an existing production build. Unit conversion, GST, FIFO stock and financial rules are implemented in `shared/erp.ts` and `server/erp/`.
 
-The existing app expects a MySQL connection URL in `DATABASE_URL`, not `/app/data` or a SQLite filename. Date, GST, unit conversion, FIFO stock and financial rules are in `shared/erp.ts` and `server/erp/`.
+Never commit actual `.env` files, passwords, connection strings, dependency directories, build outputs or live database records. `.env.railway.example` contains placeholders only. The SQL snapshots in the repository are schema artifacts, not backups of business data.
 
-## Testing safety
+## Before business use
 
-The integration suite skips itself unless `MANUS_WEBDEV_TEST_ACTIVE=1`. Do not set that flag against a real database. Use an isolated MySQL-compatible test environment. The earlier saved source passed 11 domain/auth tests and 21 isolated integration tests; the production build passed.
+Verify staff login/logout and role permissions, company/GST details, product units and densities, HSN/GST rates, opening balances, stock values and financial reports. The live health endpoint and a public database-backed query have been verified; that is not a full ERP transaction test.
 
-The added Railway deployment files are provided for configuration and have not been deployed to Railway. A healthy `/api/health` response proves the web process is responding, not that external sign-in works.
+Arrange regular recoverable backups. The last Railway verification showed automatic database backups were off. A persistent volume is not a backup. GST reports are management summaries, not government filing; e-way references are entered manually.
 
-## Before real use
-
-Complete the authentication migration, assign staff roles, verify company/GST details, product units/densities/HSN rates and opening balances, and configure database backups. GST reports are management summaries, not government filing. E-way references are entered manually. In-app notifications are stored in MySQL; external owner notifications still require a supported provider and server-side credentials.
+Run integration tests only against an isolated test database. Do not enable write-based test fixtures against the production database.
