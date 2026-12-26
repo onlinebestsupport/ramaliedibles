@@ -45,7 +45,7 @@ export function Storefront() {
           <Link href="/client-auth">
             <a className="underline">Client Login / Sign Up</a>
           </Link>
-          <Link href="/login">
+          <Link href="/">
             <a className="underline">Staff Login</a>
           </Link>
         </div>
@@ -62,7 +62,9 @@ export function Storefront() {
               <Product360 frames={frames} fallback={p.imageUrl} />
               <h2 className="mt-3 font-semibold">{p.name}</h2>
               <p className="text-sm text-muted-foreground">{p.oilType}</p>
-              {p.description && <p className="text-xs mt-1">{p.description}</p>}
+              {p.description && (
+                <p className="text-xs mt-1">{p.description}</p>
+              )}
               <p className="mt-1 font-bold">₹{p.salePrice}</p>
             </div>
           );
