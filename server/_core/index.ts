@@ -8,6 +8,7 @@ import { ENV } from "./env";
 import { initializeOAuth } from "./oauth";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
+import { serveProductImage } from "../erp/media";
 
 const app = express();
 
@@ -36,6 +37,11 @@ app.get("/api/debug-static", (_req, res) => {
     exists: fs.existsSync(clientDist),
     hasIndex: fs.existsSync(path.join(clientDist, "index.html")),
   });
+});
+
+// Product images live in MySQL so Railway's ephemeral filesystem is not used.
+app.get("/api/product-images/:id", (req, res) => {
+  void serveProductImage(req, res);
 });
 
 // tRPC API with real cookie-based session

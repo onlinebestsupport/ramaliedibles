@@ -6,9 +6,11 @@ import { notifyOwner } from "../_core/notification";
 import {
   companySettings,
   counters,
+  distributorReservations,
   godowns,
   notifications,
   products,
+  salesDocs,
   stockLedger,
 } from "../../drizzle/schema";
 import { can, formatQty, priceFactor, type Module } from "../../shared/erp";
@@ -125,18 +127,39 @@ async function updateAvg(
   productId: number,
   stockUnit: "ml" | "g" | "pcs"
 ) {
-  const [r] = await tx
-    .select({
-      qty: sql<number>`coalesce(sum(${stockLedger.qty}),0)`,
-      value: sql<number>`coalesce(sum(${stockLedger.qty} * ${stockLedger.costRate}),0)`,
-    })
+  // Locking reads see current committed stock even in a repeatable-read transaction.
+  const rows = await tx
+    .select({ qty: stockLedger.qty, costRate: stockLedger.costRate })
     .from(stockLedger)
-    .where(eq(stockLedger.productId, productId));
-  if (Number(r.qty) > 0.0005)
+    .where(eq(stockLedger.productId, productId))
+    .for("update");
+  const qty = rows.reduce((sum, row) => sum + Number(row.qty), 0);
+  const value = rows.reduce((sum, row) => sum + Number(row.qty) * Number(row.costRate), 0);
+  if (qty > 0.0005)
     await tx
       .update(products)
-      .set({ avgCost: Number(r.value) / Number(r.qty) })
+      .set({ avgCost: value / qty })
       .where(eq(products.id, productId));
+}
+
+async function protectDistributorReservations(
+  tx: DbOrTx,
+  productId: number,
+  issueQty: number,
+  sourceOrderId: number | null = null
+) {
+  const holds = await tx
+    .select({ docId: distributorReservations.docId, qty: distributorReservations.qtyBase })
+    .from(distributorReservations)
+    .where(and(eq(distributorReservations.productId, productId), eq(distributorReservations.status, "active")))
+    .for("update");
+  const reserved = holds.reduce((sum, row) => sum + (row.docId === sourceOrderId ? 0 : Number(row.qty)), 0);
+  if (reserved <= 0) return;
+  const stock = await tx.select({ qty: stockLedger.qty }).from(stockLedger)
+    .where(eq(stockLedger.productId, productId)).for("update");
+  const physical = stock.reduce((sum, row) => sum + Number(row.qty), 0);
+  if (physical - issueQty + 0.0005 < reserved)
+    throw new TRPCError({ code: "BAD_REQUEST", message: "This stock is reserved for distributor orders. Cancel or fulfil the relevant order before using it elsewhere." });
 }
 export type StockMove = {
   productId: number;
@@ -208,6 +231,16 @@ export async function issueStock(tx: DbOrTx, input: StockMove) {
       message: "Bottles and pieces must be whole numbers.",
     });
   await verifyGodown(tx, input.godownId);
+  // Godown transfers preserve total physical stock atomically and may move held stock.
+  if (input.refType !== "transfer_out") {
+    let sourceOrderId: number | null = null;
+    if (input.refType === "sales" && input.refId) {
+      const [invoice] = await tx.select({ docType: salesDocs.docType, sourceDocId: salesDocs.sourceDocId })
+        .from(salesDocs).where(eq(salesDocs.id, input.refId)).for("update");
+      if (invoice?.docType === "invoice") sourceOrderId = invoice.sourceDocId;
+    }
+    await protectDistributorReservations(tx, input.productId, input.qtyBase, sourceOrderId);
+  }
   const all = await tx
     .select()
     .from(stockLedger)
@@ -217,7 +250,8 @@ export async function issueStock(tx: DbOrTx, input: StockMove) {
         eq(stockLedger.godownId, input.godownId)
       )
     )
-    .orderBy(asc(stockLedger.txDate), asc(stockLedger.id));
+    .orderBy(asc(stockLedger.txDate), asc(stockLedger.id))
+    .for("update");
   const batches = new Map<
     string,
     {
@@ -315,9 +349,12 @@ export async function reverseLedger(
     .from(stockLedger)
     .where(and(eq(stockLedger.refType, refType), eq(stockLedger.refId, refId)))
     .orderBy(asc(stockLedger.id));
+  for (const productId of [...new Set(rows.map(row => row.productId))].sort((a, b) => a - b))
+    await lockProduct(tx, productId);
   // Remove produced/received output first; transaction rollback keeps reversals atomic if any batch is consumed.
   for (const row of rows.filter(r => r.qty > 0)) {
     await lockProduct(tx, row.productId);
+    await protectDistributorReservations(tx, row.productId, row.qty);
     const [b] = await tx
       .select({ qty: sql<number>`coalesce(sum(${stockLedger.qty}),0)` })
       .from(stockLedger)

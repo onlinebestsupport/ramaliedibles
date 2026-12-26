@@ -1,14 +1,16 @@
-import { and, desc, eq, gte, lte, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
   customers,
+  distributorReservations,
   dispatches,
   godowns,
   payments,
   products,
   salesDocItems,
   salesDocs,
+  stockLedger,
 } from "../../drizzle/schema";
 import {
   calcDoc,
@@ -79,7 +81,17 @@ function sourceAllowed(
 
 async function productRows(tx: any, ids: number[]) {
   const unique = [...new Set(ids)];
-  const rows = await tx.select().from(products);
+  const rows = await tx
+    .select()
+    .from(products)
+    .where(
+      inArray(
+        products.id,
+        unique.sort((a, b) => a - b)
+      )
+    )
+    .orderBy(asc(products.id))
+    .for("update");
   const byId = new Map(
     rows
       .filter((row: any) => unique.includes(row.id))
@@ -90,6 +102,132 @@ async function productRows(tx: any, ids: number[]) {
   if (rows.some((row: any) => unique.includes(row.id) && !row.active))
     fail("Choose active products only");
   return byId;
+}
+
+async function protectDistributorReservations(
+  tx: any,
+  lines: Array<{ productId: number; qtyBase: number }>,
+  source: any
+) {
+  const quantities = new Map<number, number>();
+  for (const line of lines)
+    quantities.set(
+      line.productId,
+      (quantities.get(line.productId) ?? 0) + line.qtyBase
+    );
+  const productIds = [...quantities.keys()].sort((a, b) => a - b);
+  const [physicalRows, heldRows] = await Promise.all([
+    tx
+      .select({
+        productId: stockLedger.productId,
+        qty: sql<number>`coalesce(sum(${stockLedger.qty}), 0)`,
+      })
+      .from(stockLedger)
+      .where(inArray(stockLedger.productId, productIds))
+      .groupBy(stockLedger.productId),
+    tx
+      .select({
+        productId: distributorReservations.productId,
+        qty: sql<number>`coalesce(sum(${distributorReservations.qtyBase}), 0)`,
+      })
+      .from(distributorReservations)
+      .where(
+        and(
+          inArray(distributorReservations.productId, productIds),
+          eq(distributorReservations.status, "active"),
+          source?.channel === "distributor"
+            ? ne(distributorReservations.docId, source.id)
+            : undefined
+        )
+      )
+      .groupBy(distributorReservations.productId),
+  ]);
+  const physical = new Map<number, number>(
+    physicalRows.map(
+      (row: any) =>
+        [Number(row.productId), Number(row.qty ?? 0)] as [number, number]
+    )
+  );
+  const held = new Map<number, number>(
+    heldRows.map(
+      (row: any) =>
+        [Number(row.productId), Number(row.qty ?? 0)] as [number, number]
+    )
+  );
+  if (source?.channel === "distributor") {
+    const ownRows = await tx
+      .select()
+      .from(distributorReservations)
+      .where(
+        and(
+          eq(distributorReservations.docId, source.id),
+          eq(distributorReservations.status, "active")
+        )
+      );
+    const own = new Map<number, number>(
+      ownRows.map(
+        (row: any) =>
+          [Number(row.productId), Number(row.qtyBase)] as [number, number]
+      )
+    );
+    for (const [productId, quantity] of quantities) {
+      if (Math.abs((own.get(productId) ?? 0) - quantity) > 0.0005)
+        throw new TRPCError({
+          code: "CONFLICT",
+          message:
+            "An invoice must consume the exact quantities reserved by its distributor order.",
+        });
+    }
+    if (own.size !== quantities.size)
+      throw new TRPCError({
+        code: "CONFLICT",
+        message:
+          "An invoice must consume the exact products reserved by its distributor order.",
+      });
+  }
+  for (const [productId, quantity] of quantities) {
+    const available =
+      (physical.get(productId) ?? 0) - (held.get(productId) ?? 0);
+    if ((held.get(productId) ?? 0) > 0 && available + 0.0005 < quantity)
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "Stock is reserved for another active distributor order.",
+      });
+  }
+}
+
+async function consumeDistributorReservations(tx: any, orderId: number) {
+  const holds = await tx.select().from(distributorReservations)
+    .where(
+      and(
+        eq(distributorReservations.docId, orderId),
+        eq(distributorReservations.status, "active")
+      )
+    ).orderBy(asc(distributorReservations.productId)).for("update");
+  for (const hold of holds) {
+    const [product] = await tx.select().from(products).where(eq(products.id, hold.productId)).for("update");
+    if (!product) fail("Reserved product no longer exists", "CONFLICT");
+    const consumed = Math.min(Number(product.distributorStockLimit), Number(hold.qtyBase));
+    await tx.update(products).set({ distributorStockLimit: Math.max(0, Number(product.distributorStockLimit) - consumed) }).where(eq(products.id, product.id));
+    await tx.update(distributorReservations).set({ status: "consumed", allocationConsumed: consumed }).where(eq(distributorReservations.id, hold.id));
+  }
+}
+
+async function releaseDistributorReservations(tx: any, orderId: number) {
+  const holds = await tx.select().from(distributorReservations)
+    .where(
+      and(
+        eq(distributorReservations.docId, orderId),
+        inArray(distributorReservations.status, ["active", "consumed"])
+      )
+    ).orderBy(asc(distributorReservations.productId)).for("update");
+  for (const hold of holds) {
+    if (hold.status === "consumed" && Number(hold.allocationConsumed) > 0) {
+      const [product] = await tx.select().from(products).where(eq(products.id, hold.productId)).for("update");
+      if (product) await tx.update(products).set({ distributorStockLimit: Number(product.distributorStockLimit) + Number(hold.allocationConsumed) }).where(eq(products.id, product.id));
+    }
+    await tx.update(distributorReservations).set({ status: "released", allocationConsumed: 0 }).where(eq(distributorReservations.id, hold.id));
+  }
 }
 
 async function customerOutstanding(tx: any, customerId: number) {
@@ -240,220 +378,234 @@ export const salesRouter = {
 
   create: write.input(createInput).mutation(async ({ input, ctx }) => {
     const database = await db();
-    const result = await database.transaction(async (tx: any) => {
-      const settings = await company(tx);
-      const { customer } = await customerOutstanding(tx, input.customerId);
-      if (input.docType === "invoice" && !input.godownId)
-        fail("An invoice needs a godown");
-      if (input.sourceDocId && input.docType === "quotation")
-        fail("Quotations cannot be converted from another document");
-      const source = input.sourceDocId
-        ? await validateSource(
-            tx,
-            input.sourceDocId,
-            input.docType as "order" | "invoice",
-            input.customerId
-          )
-        : null;
-      if (input.godownId) {
-        const [godown] = await tx
-          .select()
-          .from(godowns)
-          .where(eq(godowns.id, input.godownId));
-        if (!godown || !godown.active)
-          fail("Godown is inactive or missing", "NOT_FOUND");
-      }
-      const interstate = isInterstate(
-        settings.stateCode,
-        input.placeOfSupplyCode
-      );
-      const byProduct = await productRows(
-        tx,
-        input.items.map(item => item.productId)
-      );
-      const lines = input.items.map(item => {
-        const product: any = byProduct.get(item.productId)!;
-        const qtyBase = toBase(
-          item.enteredQty,
-          item.enteredUnit as EntryUnit,
-          product.stockUnit as StockUnit,
-          Number(product.density)
+    const result = await database.transaction(
+      async (tx: any) => {
+        const settings = await company(tx);
+        const { customer } = await customerOutstanding(tx, input.customerId);
+        if (input.docType === "invoice" && !input.godownId)
+          fail("An invoice needs a godown");
+        if (input.sourceDocId && input.docType === "quotation")
+          fail("Quotations cannot be converted from another document");
+        const source = input.sourceDocId
+          ? await validateSource(
+              tx,
+              input.sourceDocId,
+              input.docType as "order" | "invoice",
+              input.customerId
+            )
+          : null;
+        if (input.godownId) {
+          const [godown] = await tx
+            .select()
+            .from(godowns)
+            .where(eq(godowns.id, input.godownId));
+          if (!godown || !godown.active)
+            fail("Godown is inactive or missing", "NOT_FOUND");
+        }
+        const interstate = isInterstate(
+          settings.stateCode,
+          input.placeOfSupplyCode
         );
-        if (!Number.isFinite(qtyBase) || qtyBase <= 0)
-          fail(`Invalid quantity for ${product.name}`);
-        const line = calcLine({
-          qtyBase,
-          stockUnit: product.stockUnit as StockUnit,
-          rate: item.rate,
-          discountPct: item.discountPct,
-          gstRate: item.gstRate ?? Number(product.gstRate),
-          interstate,
-        });
-        return {
-          ...item,
-          product,
-          qtyBase,
-          ...line,
-          gstRate: item.gstRate ?? Number(product.gstRate),
-        };
-      });
-      const totals = calcDoc(lines, input.otherCharges);
-      if (
-        input.docType === "invoice" &&
-        Number(customer.creditLimit || 0) > 0
-      ) {
-        const projected =
-          Number(customer.openingBalance || 0) +
-          totals.total +
-          (
-            await tx
-              .select({ total: salesDocs.total })
-              .from(salesDocs)
-              .where(
-                and(
-                  eq(salesDocs.customerId, input.customerId),
-                  eq(salesDocs.docType, "invoice"),
-                  ne(salesDocs.status, "cancelled")
-                )
-              )
-          ).reduce((s: number, r: any) => s + Number(r.total || 0), 0) -
-          (
-            await tx
-              .select({ amount: payments.amount })
-              .from(payments)
-              .where(
-                and(
-                  eq(payments.partyType, "customer"),
-                  eq(payments.partyId, input.customerId),
-                  eq(payments.type, "receipt")
-                )
-              )
-          ).reduce((s: number, r: any) => s + Number(r.amount || 0), 0);
-        const canOverride =
-          ctx.user.role === "admin" || ctx.user.role === "accounts";
-        if (
-          projected > Number(customer.creditLimit) &&
-          !(input.overrideCredit && canOverride)
-        )
-          fail(
-            `CREDIT_LIMIT: projected balance ₹${projected.toFixed(2)} exceeds limit ₹${Number(customer.creditLimit).toFixed(2)}`
+        const byProduct = await productRows(
+          tx,
+          input.items.map(item => item.productId)
+        );
+        const lines = input.items.map(item => {
+          const product: any = byProduct.get(item.productId)!;
+          const qtyBase = toBase(
+            item.enteredQty,
+            item.enteredUnit as EntryUnit,
+            product.stockUnit as StockUnit,
+            Number(product.density)
           );
-      }
-      const prefix =
-        input.docType === "quotation"
-          ? "QUO"
-          : input.docType === "order"
-            ? "SO"
-            : "INV";
-      const no = await nextNo(tx, prefix, input.docDate);
-      const status =
-        input.docType === "quotation"
-          ? "draft"
-          : input.docType === "order"
-            ? "confirmed"
-            : "issued";
-      const terms =
-        input.terms ??
-        (input.docType === "quotation"
-          ? settings.quotationTerms
-          : settings.invoiceTerms) ??
-        undefined;
-      const due = new Date(`${input.docDate}T12:00:00Z`);
-      due.setUTCDate(due.getUTCDate() + Number(customer.creditDays ?? 30));
-      const dueDate =
-        input.dueDate ??
-        (input.docType === "invoice"
-          ? due.toISOString().slice(0, 10)
-          : undefined);
-      if (dueDate && dueDate < input.docDate)
-        fail("Due date cannot precede document date");
-      const [inserted] = await tx
-        .insert(salesDocs)
-        .values({
-          docType: input.docType,
-          docNo: no,
-          docDate: input.docDate,
-          dueDate,
-          customerId: input.customerId,
-          godownId: input.godownId,
-          placeOfSupplyCode: input.placeOfSupplyCode,
-          isInterstate: interstate,
-          status,
-          gross: totals.gross,
-          discount: totals.discount,
-          taxable: totals.taxable,
-          cgst: totals.cgst,
-          sgst: totals.sgst,
-          igst: totals.igst,
-          otherCharges: totals.otherCharges,
-          roundOff: totals.roundOff,
-          total: totals.total,
-          sourceDocId: input.sourceDocId,
-          notes: input.notes,
-          terms,
-          createdBy: ctx.user.id,
-        })
-        .$returningId();
-      const id = Number(inserted.id);
-      let cogs = 0;
-      const itemValues = [] as any[];
-      for (const line of lines) {
-        let issue:
-          | { cost: number; costRate: number; batchNo: string }
-          | undefined;
-        if (input.docType === "invoice")
-          issue = await issueStock(tx, {
-            productId: line.productId,
-            godownId: input.godownId!,
-            qtyBase: line.qtyBase,
-            txDate: input.docDate,
-            refType: "sales",
-            refId: id,
-            refNo: no,
-            createdBy: ctx.user.id,
+          if (!Number.isFinite(qtyBase) || qtyBase <= 0)
+            fail(`Invalid quantity for ${product.name}`);
+          const line = calcLine({
+            qtyBase,
+            stockUnit: product.stockUnit as StockUnit,
+            rate: item.rate,
+            discountPct: item.discountPct,
+            gstRate: item.gstRate ?? Number(product.gstRate),
+            interstate,
           });
-        const lineCogs = issue?.cost ?? 0;
-        cogs += lineCogs;
-        itemValues.push({
-          docId: id,
-          productId: line.productId,
-          description: line.description,
-          hsnCode: line.product.hsnCode,
-          enteredQty: line.enteredQty,
-          enteredUnit: line.enteredUnit,
-          qtyBase: line.qtyBase,
-          rate: line.rate,
-          discountPct: line.discountPct,
-          gstRate: line.gstRate,
-          gross: line.gross,
-          taxable: line.taxable,
-          cgst: line.cgst,
-          sgst: line.sgst,
-          igst: line.igst,
-          lineTotal: line.total,
-          costRate: issue?.costRate ?? 0,
-          cogs: lineCogs,
-          batchNo: issue?.batchNo ?? null,
+          return {
+            ...item,
+            product,
+            qtyBase,
+            ...line,
+            gstRate: item.gstRate ?? Number(product.gstRate),
+          };
         });
-      }
-      await tx.insert(salesDocItems).values(itemValues);
-      if (input.docType === "invoice")
-        await tx.update(salesDocs).set({ cogs }).where(eq(salesDocs.id, id));
-      if (source)
-        await tx
-          .update(salesDocs)
-          .set({
-            status: source.docType === "order" ? "invoiced" : "converted",
+        if (input.docType === "invoice")
+          await protectDistributorReservations(
+            tx,
+            lines.map(line => ({
+              productId: line.productId,
+              qtyBase: line.qtyBase,
+            })),
+            source
+          );
+        const totals = calcDoc(lines, input.otherCharges);
+        if (
+          input.docType === "invoice" &&
+          Number(customer.creditLimit || 0) > 0
+        ) {
+          const projected =
+            Number(customer.openingBalance || 0) +
+            totals.total +
+            (
+              await tx
+                .select({ total: salesDocs.total })
+                .from(salesDocs)
+                .where(
+                  and(
+                    eq(salesDocs.customerId, input.customerId),
+                    eq(salesDocs.docType, "invoice"),
+                    ne(salesDocs.status, "cancelled")
+                  )
+                )
+            ).reduce((s: number, r: any) => s + Number(r.total || 0), 0) -
+            (
+              await tx
+                .select({ amount: payments.amount })
+                .from(payments)
+                .where(
+                  and(
+                    eq(payments.partyType, "customer"),
+                    eq(payments.partyId, input.customerId),
+                    eq(payments.type, "receipt")
+                  )
+                )
+            ).reduce((s: number, r: any) => s + Number(r.amount || 0), 0);
+          const canOverride =
+            ctx.user.role === "admin" || ctx.user.role === "accounts";
+          if (
+            projected > Number(customer.creditLimit) &&
+            !(input.overrideCredit && canOverride)
+          )
+            fail(
+              `CREDIT_LIMIT: projected balance ₹${projected.toFixed(2)} exceeds limit ₹${Number(customer.creditLimit).toFixed(2)}`
+            );
+        }
+        const prefix =
+          input.docType === "quotation"
+            ? "QUO"
+            : input.docType === "order"
+              ? "SO"
+              : "INV";
+        const no = await nextNo(tx, prefix, input.docDate);
+        const status =
+          input.docType === "quotation"
+            ? "draft"
+            : input.docType === "order"
+              ? "confirmed"
+              : "issued";
+        const terms =
+          input.terms ??
+          (input.docType === "quotation"
+            ? settings.quotationTerms
+            : settings.invoiceTerms) ??
+          undefined;
+        const due = new Date(`${input.docDate}T12:00:00Z`);
+        due.setUTCDate(due.getUTCDate() + Number(customer.creditDays ?? 30));
+        const dueDate =
+          input.dueDate ??
+          (input.docType === "invoice"
+            ? due.toISOString().slice(0, 10)
+            : undefined);
+        if (dueDate && dueDate < input.docDate)
+          fail("Due date cannot precede document date");
+        const [inserted] = await tx
+          .insert(salesDocs)
+          .values({
+            docType: input.docType,
+            docNo: no,
+            docDate: input.docDate,
+            dueDate,
+            customerId: input.customerId,
+            godownId: input.godownId,
+            placeOfSupplyCode: input.placeOfSupplyCode,
+            isInterstate: interstate,
+            status,
+            gross: totals.gross,
+            discount: totals.discount,
+            taxable: totals.taxable,
+            cgst: totals.cgst,
+            sgst: totals.sgst,
+            igst: totals.igst,
+            otherCharges: totals.otherCharges,
+            roundOff: totals.roundOff,
+            total: totals.total,
+            sourceDocId: input.sourceDocId,
+            notes: input.notes,
+            terms,
+            createdBy: ctx.user.id,
           })
-          .where(eq(salesDocs.id, source.id));
-      return {
-        id,
-        docNo: no,
-        docType: input.docType,
-        total: totals.total,
-        largeInvoiceThreshold: Number(settings.largeInvoiceThreshold || 0),
-      };
-    });
+          .$returningId();
+        const id = Number(inserted.id);
+        let cogs = 0;
+        const itemValues = [] as any[];
+        for (const line of lines) {
+          let issue:
+            | { cost: number; costRate: number; batchNo: string }
+            | undefined;
+          if (input.docType === "invoice")
+            issue = await issueStock(tx, {
+              productId: line.productId,
+              godownId: input.godownId!,
+              qtyBase: line.qtyBase,
+              txDate: input.docDate,
+              refType: "sales",
+              refId: id,
+              refNo: no,
+              createdBy: ctx.user.id,
+            });
+          const lineCogs = issue?.cost ?? 0;
+          cogs += lineCogs;
+          itemValues.push({
+            docId: id,
+            productId: line.productId,
+            description: line.description,
+            hsnCode: line.product.hsnCode,
+            enteredQty: line.enteredQty,
+            enteredUnit: line.enteredUnit,
+            qtyBase: line.qtyBase,
+            rate: line.rate,
+            discountPct: line.discountPct,
+            gstRate: line.gstRate,
+            gross: line.gross,
+            taxable: line.taxable,
+            cgst: line.cgst,
+            sgst: line.sgst,
+            igst: line.igst,
+            lineTotal: line.total,
+            costRate: issue?.costRate ?? 0,
+            cogs: lineCogs,
+            batchNo: issue?.batchNo ?? null,
+          });
+        }
+        await tx.insert(salesDocItems).values(itemValues);
+        if (input.docType === "invoice")
+          await tx.update(salesDocs).set({ cogs }).where(eq(salesDocs.id, id));
+        if (input.docType === "invoice" && source?.channel === "distributor")
+          await consumeDistributorReservations(tx, source.id);
+        if (source)
+          await tx
+            .update(salesDocs)
+            .set({
+              status: source.docType === "order" ? "invoiced" : "converted",
+            })
+            .where(eq(salesDocs.id, source.id));
+        return {
+          id,
+          docNo: no,
+          docType: input.docType,
+          total: totals.total,
+          largeInvoiceThreshold: Number(settings.largeInvoiceThreshold || 0),
+        };
+      },
+      { isolationLevel: "read committed" }
+    );
     if (result.docType === "invoice") {
       const largeInvoiceAlert =
         result.largeInvoiceThreshold > 0 &&
@@ -516,6 +668,8 @@ export const salesRouter = {
           .update(salesDocs)
           .set({ status: input.status })
           .where(eq(salesDocs.id, input.id));
+        if (doc.docType === "order" && input.status === "cancelled")
+          await releaseDistributorReservations(tx, doc.id);
         return { id: input.id, status: input.status };
       });
     }),
@@ -599,6 +753,12 @@ export const salesRouter = {
           .update(salesDocs)
           .set({ status: "cancelled" })
           .where(eq(salesDocs.id, invoice.id));
+        if (invoice.sourceDocId) {
+          const [source] = await tx.select().from(salesDocs).where(eq(salesDocs.id, invoice.sourceDocId)).for("update");
+          if (source?.channel === "distributor" && source.docType === "order")
+            await tx.update(salesDocs).set({ status: "cancelled" }).where(eq(salesDocs.id, source.id));
+          await releaseDistributorReservations(tx, invoice.sourceDocId);
+        }
         return { id: invoice.id, status: "cancelled" };
       });
     }),

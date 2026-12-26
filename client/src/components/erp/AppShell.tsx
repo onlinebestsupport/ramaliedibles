@@ -46,13 +46,19 @@ import { useEffect, useState, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 const GROUPS: {
   title: string;
-  items: { to: string; label: string; module: Module; icon: typeof Package }[];
+  items: {
+    to: string;
+    label: string;
+    module: Module;
+    icon: typeof Package;
+    adminOnly?: boolean;
+  }[];
 }[] = [
   {
     title: "Overview",
     items: [
       {
-        to: "/",
+        to: "/dashboard",
         label: "Dashboard",
         module: "dashboard",
         icon: LayoutDashboard,
@@ -99,7 +105,7 @@ const GROUPS: {
     items: [
       {
         to: "/customers",
-        label: "Distributors",
+        label: "Customers",
         module: "customers",
         icon: Users,
       },
@@ -157,15 +163,23 @@ const GROUPS: {
         module: "users",
         icon: ShieldCheck,
       },
+      {
+        to: "/distributors",
+        label: "Distributor approvals",
+        module: "users",
+        icon: Users,
+        adminOnly: true,
+      },
     ],
   },
 ];
 function Navigation({ close }: { close?: () => void }) {
   const can = useCan();
+  const { user } = useAuth();
   const [loc] = useLocation();
   return (
     <div className="h-full bg-sidebar text-sidebar-foreground flex flex-col">
-      <Link href="/" onClick={close}>
+      <Link href="/dashboard" onClick={close}>
         <div className="flex items-center gap-3 px-5 py-5 border-b border-sidebar-border">
           <LogoMark size={35} />
           <div>
@@ -178,7 +192,9 @@ function Navigation({ close }: { close?: () => void }) {
       </Link>
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
         {GROUPS.map(g => {
-          const items = g.items.filter(i => can(i.module));
+          const items = g.items.filter(
+            i => can(i.module) && (!i.adminOnly || user?.role === "admin")
+          );
           return items.length > 0 ? (
             <div key={g.title}>
               <p className="text-[9px] font-semibold uppercase tracking-[.17em] text-[#A9B185] px-3 mb-1.5">

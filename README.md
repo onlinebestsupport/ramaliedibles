@@ -2,6 +2,14 @@
 
 React/Express/tRPC/Drizzle application for multi-unit edible-oil inventory, purchases, manufacturing and packing, distributors, GST quotations/orders/invoices, transport, payments, expenses, notifications and financial reports. The repository also includes a public storefront and client portal.
 
+## Distributor storefront
+
+The public catalogue is `/` (also `/store`), distributor application/login is `/client-auth`, approved distributors order at `/portal`, and staff sign in at `/staff-login` with the ERP dashboard at `/dashboard`. Manufacturer Admin reviews applications at `/distributors` and controls product publication, released quantity, order pause and out-of-stock visibility in Products.
+
+Product photos support four/six discrete side views, horizontal swipe/rotation and available top/bottom views. Actual JPEG/PNG/WebP uploads persist in the existing database. Approved distributor purchases create real sales orders with server-derived GST and reserved stock; the existing invoice/dispatch workflow fulfils them. No payment gateway is added.
+
+This feature needs the explicit additive database migration before deployment. New released quantities default to zero and ordering disabled; existing clients require approval while staff credentials remain unchanged. Read [the distributor rollout and isolated-test guide](docs/distributor-portal-migration.md). Do not merge a feature branch to auto-deploying main before migration/deployment approval.
+
 ## Supported production setup
 
 Use one Railway MySQL database for the application. The web service and database service are separate services, not two databases.

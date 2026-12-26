@@ -1,33 +1,43 @@
 # Oil Ledger completion record
 
-## Delivered scope
+## Existing ERP
 
-- [x] Golden Press Ledger styling, responsive navigation and real Manus sign-in.
-- [x] Server-enforced Admin, Accounts, Stores and Sales roles; first staff account bootstraps Admin when none exists.
-- [x] Raw oils, packaging and finished pack masters; ml, L, g, kg and whole-piece entry, with density conversion.
+- [x] Golden Press Ledger styling, responsive navigation and Railway email/password sessions.
+- [x] Server-enforced Admin, Accounts, Stores and Sales roles.
+- [x] Raw oils, packing and finished products; ml/L/g/kg and whole-piece entry, density conversion and pack sizes.
 - [x] Batch/godown stock, FIFO valuation, adjustments and cost-preserving transfers.
-- [x] Suppliers, purchase orders, GST bills and landed charges; protected cancellation.
-- [x] Recipes, manufacturing/packing batches, component consumption, yield, wastage and conversion costs.
-- [x] Distributors/customers, price lists, credit limits and payment terms.
-- [x] Quotations, orders and GST invoices; one-time source conversion, document states, CGST/SGST/IGST, rounding and print layouts.
-- [x] Transport masters, challans, e-way references, freight and delivery tracking.
-- [x] Receipts, supplier payments, advances, aging and operating expenses.
-- [x] Dashboard, P&L, sales/purchase summaries, GST management summaries and stock valuation; safe CSV exports.
-- [x] Persisted alerts and best-effort owner notifications; post-commit low-stock checks.
-- [x] Company settings, staff role administration, explicit starter masters and typed-confirmation business-data clearing.
-- [x] Stable page routes and route manifest, health endpoint and production container configuration.
-- [x] Source and tests prepared for a saved, recoverable project version. Publication remains separate.
+- [x] Suppliers, purchase orders, GST bills, landed charges and protected cancellation.
+- [x] Manufacturing/packing recipes, component consumption, yield, wastage and conversion costs.
+- [x] Customer/distributor masters, credit limits, payment terms and balances.
+- [x] Quotations, sales orders and GST invoices, source conversion, CGST/SGST/IGST and printing.
+- [x] Transport, challans, e-way references, freight and delivery tracking.
+- [x] Payments, advances, aging, expenses, dashboard, P&L, GST and stock reports.
+- [x] In-app alerts, company settings, staff role management and explicit business-data clearing.
+- [x] One Railway MySQL database with the existing `/var/lib/mysql` volume and connectivity-only startup.
 
-## Validation
+## Distributor storefront feature
 
-Type checking, domain/auth tests, isolated integration tests and production build are the final acceptance checks. Database-write tests use `manus-webdev-test` with a fresh temporary database; they never write to the shared managed database. The live-data compatibility check calls only read procedures and confirms the pre-existing sample records still load.
+- [x] Public `/` and `/store` catalogue with safe sale data, search, oil filters and released quantities.
+- [x] Actual product URL/file media controls and durable MySQL-backed raster uploads.
+- [x] Four/six discrete side views, horizontal rotation/swipe, available top/bottom controls and legacy frame parsing.
+- [x] Complete distributor application, pending review and approval-gated login using signup credentials.
+- [x] Admin application review linked to the existing ERP customer/distributor account.
+- [x] Legacy pending clients can complete a missing form by proving their existing password; no reset or automatic approval.
+- [x] Manufacturer-only publication, released-stock quantity, order pause and hide/disable unavailable-product controls.
+- [x] Approved-distributor cart, real server-priced GST orders, own-order history and eligible cancellation.
+- [x] Atomic reservations, concurrent quantity limits and protection from unrelated stock issues/invoices.
+- [x] Invoice fulfilment consumes released allocation; cancellation restores only the amount actually deducted.
+- [x] Stable staff login/dashboard and separate distributor approval routes; synchronised route manifest.
+- [x] Explicit additive migration with read-only default, preservation/idempotency tests and duplicate/partial-schema blocking.
+- [ ] Production backup, exact migration approval, application of schema changes and main/Railway deployment.
+- [ ] Manufacturer uploads actual product-side photos, releases quantities and reviews applications in production.
 
-The integration suite covers purchase landed costs, product GST defaults, FIFO COGS, rollback on shortage, payment allocation/reversal, opening balances and advance credits, stock reversals, packing costs, batch-preserving transfers, source conversion, dispatch/delivery, financial summaries, strict dates/units/GST states, active products, recipe output rules, whole-piece quantities, quotation transitions, duplicate-product purchase orders, credit overrides and concurrent fiscal-year numbering.
+## Validation and limitations
 
-Browser interaction and an interactive OAuth sign-in have not been exercised in this initial-build review. Source diagnostics, real handler tests and HTTP readiness were used instead. The owner should review the interface in Preview before using it for business records.
+Type checking and production build pass in the feature working copy. The isolated test suite passes 49 tests, including the existing 21 ERP transaction regressions. Migration tests cover read-only default, case-insensitive duplicate blocking, credential/product/customer/order preservation, repeat application and safe refusal of incomplete existing columns/unique indexes. Real HTTP tests cover login/application/approval, server GST totals, duplicate submit, concurrent release limits, ownership/cancellation/invoice allocation and durable published/hidden media. Additional manufacturer/stock/legacy-session regressions are retained in the same HTTP script.
 
-## Before real use
+All write-based tests run in a fresh isolated MySQL-compatible database and refuse production execution. The live health endpoint remains healthy; no feature migration, application, order, credential reset or deployment has been performed against production at this stage. Changes are being saved on a feature branch rather than auto-deploying main.
 
-Confirm company name/address, GSTIN and state, bank details, invoice terms, product HSN/GST rates, density and pack definitions. Assign staff roles. Review or clear the preserved sample data in Settings only when ready; clearing business data requires typing DELETE. Verify opening stock and party balances before issuing real invoices.
+Four/six still photos are discrete views, not an arbitrary continuously rotatable 3D model. Gesture behavior and the visual interface have not been inspected in a real iPhone browser in this build; the manufacturer should review them with actual product photos after the authorised rollout. Wholesale orders use the existing ERP fulfilment workflow; no online payment gateway was added.
 
-GST reports are management summaries, not government filing. E-way bill references are recorded manually; automatic government integration is not included. Browser printing provides the document/PDF workflow.
+Before real transactions, verify company/GST details, HSN/rates, densities/units, opening balances, product publication and released quantities. Staff credentials and the database volume remain unchanged. Automatic database backups were off at the last Railway inspection; a persistent volume is not a recoverable backup. Government GST filing/e-way generation is not integrated.

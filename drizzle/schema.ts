@@ -1,4 +1,4 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, decimal, date, boolean, index, uniqueIndex } from "drizzle-orm/mysql-core";
+import { int, mysqlEnum, mysqlTable, text, mediumtext, timestamp, varchar, decimal, date, boolean, index, uniqueIndex } from "drizzle-orm/mysql-core";
 
 export const companySettings = mysqlTable("company_settings", {
   id: int("id").primaryKey().notNull(),
@@ -202,6 +202,9 @@ export const products = mysqlTable("products", {
   imageUrl: varchar("imageUrl", { length: 500 }),
   images360: text("images360"),
   visibleToClients: boolean("visibleToClients").notNull().default(true),
+  distributorStockLimit: decimal("distributorStockLimit", {precision: 16, scale: 3, mode: "number"}).notNull().default(0),
+  distributorOrderingEnabled: boolean("distributorOrderingEnabled").notNull().default(false),
+  hideWhenOutOfStock: boolean("hideWhenOutOfStock").notNull().default(false),
   description: text("description"),
   createdAt: timestamp("createdAt").notNull().defaultNow(),
 }, (table) => [
@@ -346,6 +349,7 @@ export const salesDocs = mysqlTable("sales_docs", {
   paidAmount: decimal("paidAmount", {precision: 14, scale: 2, mode: "number"}).notNull().default(0),
   cogs: decimal("cogs", {precision: 14, scale: 2, mode: "number"}).notNull().default(0),
   sourceDocId: int("sourceDocId"),
+  channel: mysqlEnum("channel", ['staff','distributor']).notNull().default("staff"),
   notes: text("notes"),
   terms: text("terms"),
   createdBy: int("createdBy"),
@@ -411,11 +415,61 @@ export const users = mysqlTable("users", {
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: mysqlEnum("role", ['user','admin','accounts','stores','sales']).notNull().default("user"),
   isClient: boolean("isClient").notNull().default(false),
+  approvalStatus: mysqlEnum("approvalStatus", ['pending','approved','rejected']).notNull().default("pending"),
+  customerId: int("customerId"),
   createdAt: timestamp("createdAt").notNull().defaultNow(),
   updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
   lastSignedIn: timestamp("lastSignedIn").notNull().defaultNow(),
 }, (table) => [
-  uniqueIndex("users_openId_unique").on(table.openId)
+  uniqueIndex("users_openId_unique").on(table.openId),
+  uniqueIndex("users_email_unique").on(table.email)
+]);
+
+export const distributorApplications = mysqlTable("distributor_applications", {
+  id: int("id").autoincrement().primaryKey().notNull(),
+  userId: int("userId").notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  businessName: varchar("businessName", { length: 200 }).notNull(),
+  email: varchar("email", { length: 320 }).notNull(),
+  phone: varchar("phone", { length: 40 }).notNull(),
+  gstin: varchar("gstin", { length: 20 }),
+  address: text("address").notNull(),
+  city: varchar("city", { length: 80 }).notNull(),
+  stateCode: varchar("stateCode", { length: 2 }).notNull(),
+  pincode: varchar("pincode", { length: 10 }).notNull(),
+  status: mysqlEnum("status", ['pending','approved','rejected']).notNull().default("pending"),
+  rejectionReason: varchar("rejectionReason", { length: 500 }),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  reviewedAt: timestamp("reviewedAt"),
+  reviewedBy: int("reviewedBy"),
+}, (table) => [
+  uniqueIndex("distributor_app_user_unique").on(table.userId),
+  index("distributor_app_status_idx").on(table.status, table.createdAt)
+]);
+
+export const distributorReservations = mysqlTable("distributor_reservations", {
+  id: int("id").autoincrement().primaryKey().notNull(),
+  docId: int("docId").notNull(),
+  productId: int("productId").notNull(),
+  qtyBase: decimal("qtyBase", {precision: 16, scale: 3, mode: "number"}).notNull(),
+  allocationConsumed: decimal("allocationConsumed", {precision: 16, scale: 3, mode: "number"}).notNull().default(0),
+  status: mysqlEnum("status", ['active','consumed','released']).notNull().default("active"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("distributor_res_doc_product_uq").on(table.docId, table.productId),
+  index("distributor_res_product_status_idx").on(table.productId, table.status)
+]);
+
+export const productImages = mysqlTable("product_images", {
+  id: int("id").autoincrement().primaryKey().notNull(),
+  productId: int("productId").notNull(),
+  view: mysqlEnum("view", ['front','right','back','left','top','bottom']).notNull(),
+  mimeType: mysqlEnum("mimeType", ['image/jpeg','image/png','image/webp']).notNull(),
+  imageData: mediumtext("imageData").notNull(),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow().onUpdateNow(),
+}, (table) => [
+  uniqueIndex("product_images_product_view_uq").on(table.productId, table.view),
+  index("product_images_product_idx").on(table.productId)
 ]);
 
 export const vehicles = mysqlTable("vehicles", {

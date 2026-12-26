@@ -1,7 +1,12 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
-import type { User } from "../../../drizzle/schema";
+import type { User } from "../../drizzle/schema";
 import { COOKIE_NAME } from "@shared/const";
-import { verifySession, findUserById } from "../auth";
+import {
+  verifySession,
+  findUserById,
+  isInvalidClientSession,
+} from "../auth";
+import { getSessionCookieOptions } from "./cookies";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
@@ -20,6 +25,13 @@ export async function createContext(
       const userId = await verifySession(token);
       if (userId) {
         user = await findUserById(userId);
+        if (user && isInvalidClientSession(user)) {
+          opts.res.clearCookie(COOKIE_NAME, {
+            ...getSessionCookieOptions(opts.req),
+            maxAge: -1,
+          });
+          user = null;
+        }
       }
     }
   } catch {

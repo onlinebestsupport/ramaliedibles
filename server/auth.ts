@@ -1,8 +1,8 @@
 import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "./db";
-import { users } from "../drizzle/schema";
+import { users, type User } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -15,6 +15,22 @@ async function requireDb() {
   const db = await getDb();
   if (!db) throw new Error("Database is unavailable");
   return db;
+}
+
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/** The only user shape allowed to leave auth procedures. */
+export type SafeUser = Omit<User, "passwordHash">;
+
+export function toSafeUserDto(user: User): SafeUser {
+  const { passwordHash: _passwordHash, ...safeUser } = user;
+  return safeUser;
+}
+
+export function isInvalidClientSession(user: Pick<User, "isClient" | "approvalStatus">): boolean {
+  return Boolean(user.isClient && user.approvalStatus !== "approved");
 }
 
 export async function hashPassword(password: string) {
@@ -47,7 +63,7 @@ export async function findUserByEmail(email: string) {
   const [user] = await db
     .select()
     .from(users)
-    .where(eq(users.email, email))
+    .where(sql`lower(${users.email}) = ${normalizeEmail(email)}`)
     .limit(1);
   return user ?? null;
 }
@@ -58,25 +74,19 @@ export async function findUserById(id: number) {
   return user ?? null;
 }
 
-export async function registerClient(email: string, password: string, name: string) {
-  const db = await requireDb();
-  const existing = await findUserByEmail(email);
-  if (existing) {
-    return { success: false, error: "Email already registered" } as const;
-  }
-
-  const hash = await hashPassword(password);
-  await db.insert(users).values({
-    openId: `client-${Date.now()}`,
-    name,
-    email,
-    passwordHash: hash,
-    loginMethod: "password",
-    role: "user",
-    isClient: true,
-  } as any);
-
-  return { success: true } as const;
+/**
+ * Legacy registration is intentionally closed: client accounts must be created
+ * by distributors.submitApplication so an application always exists before login.
+ */
+export async function registerClient(
+  _email: string,
+  _password: string,
+  _name: string
+) {
+  return {
+    success: false,
+    error: "Distributor applications must be submitted for manufacturer approval.",
+  } as const;
 }
 
 export async function loginHandler(
@@ -95,6 +105,14 @@ export async function loginHandler(
     return { success: false, error: "Invalid email or password" } as const;
   }
 
+  if (isInvalidClientSession(user)) {
+    const error =
+      user.approvalStatus === "pending"
+        ? "Your distributor application is awaiting manufacturer approval."
+        : "Your distributor application was rejected.";
+    return { success: false, error } as const;
+  }
+
   const token = await signSession(user.id);
   res.cookie(COOKIE_NAME, token, {
     ...getSessionCookieOptions(req),
@@ -107,5 +125,5 @@ export async function loginHandler(
     .set({ lastSignedIn: new Date() })
     .where(eq(users.id, user.id));
 
-  return { success: true, user } as const;
+  return { success: true, user: toSafeUserDto(user) } as const;
 }

@@ -3,7 +3,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
-import { loginHandler, registerClient } from "./auth";
+import { loginHandler, registerClient, toSafeUserDto } from "./auth";
 import { storefrontRouter } from "./erp/storefront";
 import {
   settingsRouter,
@@ -24,11 +24,21 @@ import {
   notificationsRouter,
 } from "./erp/finance";
 import { reportsRouter, dashboardRouter } from "./erp/reports";
+import { distributorApplicationProcedures } from "./erp/distributorApplications";
+import { distributorOrderProcedures } from "./erp/distributors";
+
+const distributorOrderRouterProcedures = Object.fromEntries(
+  Object.entries(distributorOrderProcedures).filter(
+    ([key]) => !key.startsWith("_") && key !== "createCaller"
+  )
+) as Record<string, any>;
 
 export const appRouter = router({
   system: systemRouter,
   auth: router({
-    me: publicProcedure.query(({ ctx }) => ctx.user),
+    me: publicProcedure.query(({ ctx }) =>
+      ctx.user ? toSafeUserDto(ctx.user) : null
+    ),
 
     login: publicProcedure
       .input(z.object({ email: z.string().email(), password: z.string().min(1) }))
@@ -55,6 +65,10 @@ export const appRouter = router({
       });
       return { success: true } as const;
     }),
+  }),
+  distributors: router({
+    ...distributorApplicationProcedures,
+    ...distributorOrderRouterProcedures,
   }),
   storefront: storefrontRouter,
   settings: settingsRouter,

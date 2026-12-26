@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { Route, Switch, Redirect } from "wouter";
+import { Route, Switch, Redirect, useLocation } from "wouter";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -15,6 +15,7 @@ import { ClientPortal } from "./pages/ClientPortal";
 import NotFound from "./pages/NotFound";
 import Dashboard from "./pages/Dashboard";
 import Products from "./pages/Products";
+import Distributors from "./pages/Distributors";
 import Inventory from "./pages/Inventory";
 import { Suppliers, Customers } from "./pages/Parties";
 import { Purchases, PurchaseForm, PurchaseView } from "./pages/Purchases";
@@ -45,6 +46,23 @@ function Access({ module, children }: { module: Module; children: ReactNode }) {
   return <>{children}</>;
 }
 
+function AdminOnly({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role !== "admin")
+    return (
+      <div className="ledger-card p-8">
+        <h1 className="font-display text-xl text-olive font-bold">
+          Administrator access required
+        </h1>
+        <p className="text-sm text-muted-foreground mt-3">
+          Distributor applications are restricted to the manufacturer
+          administrator.
+        </p>
+      </div>
+    );
+  return <>{children}</>;
+}
+
 function Root() {
   const { user } = useAuth();
   if (!can(user?.role ?? "user", "dashboard", "read"))
@@ -64,6 +82,13 @@ function Router() {
       <Route path="/products">
         <Access module="products">
           <Products />
+        </Access>
+      </Route>
+      <Route path="/distributors">
+        <Access module="users">
+          <AdminOnly>
+            <Distributors />
+          </AdminOnly>
         </Access>
       </Route>
       <Route path="/inventory">
@@ -249,9 +274,12 @@ function Content() {
       </div>
     );
 
-  if (!user) return <LoginScreen />;
+  if (!user) return <Redirect to="/staff-login" />;
 
   if (user.isClient) {
+    const approvalStatus = (user as any).approvalStatus;
+    if (approvalStatus && approvalStatus !== "approved")
+      return <AwaitingAccess />;
     return (
       <Switch>
         <Route path="/portal" component={ClientPortal} />
@@ -273,20 +301,37 @@ function Content() {
 }
 
 function PublicRouter() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  const [location] = useLocation();
 
-  if (!user) {
+  // Public catalogue routes must not become a dashboard or login redirect
+  // merely because a staff or client session exists.
+  if (location === "/" || location === "/store") return <Storefront />;
+
+  if (loading)
     return (
-      <Switch>
-        <Route path="/" component={LoginScreen} />
-        <Route path="/store" component={Storefront} />
-        <Route path="/client-auth" component={ClientAuth} />
-        <Route>
-          <Redirect to="/" />
-        </Route>
-      </Switch>
+      <div className="max-w-xl mx-auto p-8">
+        <LoadingBlock />
+      </div>
+    );
+
+  if (location === "/staff-login") {
+    return user ? (
+      <Redirect to={user.isClient ? "/portal" : "/dashboard"} />
+    ) : (
+      <LoginScreen />
     );
   }
+
+  if (location === "/client-auth") {
+    if (!user) return <ClientAuth />;
+    const approvalStatus = (user as any).approvalStatus;
+    if (user.isClient && approvalStatus && approvalStatus !== "approved")
+      return <AwaitingAccess />;
+    return <Redirect to={user.isClient ? "/portal" : "/dashboard"} />;
+  }
+
+  if (!user) return <Redirect to="/staff-login" />;
 
   return <Content />;
 }

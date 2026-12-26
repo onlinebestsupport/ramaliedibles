@@ -4,6 +4,8 @@ import { z } from "zod";
 import {
   companySettings,
   customers,
+  distributorApplications,
+  distributorReservations,
   dispatches,
   godowns,
   expenses,
@@ -14,6 +16,7 @@ import {
   payments,
   priceListItems,
   priceLists,
+  productImages,
   products,
   productionBatches,
   productionItems,
@@ -32,6 +35,7 @@ import {
 import { guard, db, company } from "./core";
 import { router } from "../_core/trpc";
 import type { EntryUnit, Role, StockUnit } from "../../shared/erp";
+import { uploadProductImage } from "./media";
 
 const id = z.number().int().positive();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
@@ -97,6 +101,9 @@ const productInput = z.object({
   imageUrl: z.string().trim().max(500).optional().nullable(),
   images360: z.string().optional().nullable(),
   visibleToClients: z.boolean().optional(),
+  distributorStockLimit: z.number().finite().min(0).optional(),
+  distributorOrderingEnabled: z.boolean().optional(),
+  hideWhenOutOfStock: z.boolean().optional(),
   description: z.string().trim().max(4000).optional().nullable(),
 });
 
@@ -244,14 +251,12 @@ export const settingsRouter = router({
           reason: "Business data already exists; demo data was not loaded.",
         };
       await company(tx);
-      await tx
-        .insert(godowns)
-        .values({
-          name: "Main Godown",
-          code: "MAIN",
-          isDefault: true,
-          active: true,
-        });
+      await tx.insert(godowns).values({
+        name: "Main Godown",
+        code: "MAIN",
+        isDefault: true,
+        active: true,
+      });
       await tx.insert(products).values([
         {
           sku: "RAW-GNG-01",
@@ -312,6 +317,9 @@ export const settingsRouter = router({
     .mutation(async () => {
       const d = await db();
       await d.transaction(async tx => {
+        await tx.delete(distributorReservations);
+        await tx.delete(productImages);
+        await tx.delete(distributorApplications);
         await tx
           .select()
           .from(companySettings)
@@ -332,6 +340,10 @@ export const settingsRouter = router({
         await tx.delete(payments);
         await tx.delete(priceListItems);
         await tx.delete(priceLists);
+        await tx
+          .update(users)
+          .set({ customerId: null, approvalStatus: "pending" })
+          .where(eq(users.isClient, true));
         await tx.delete(customers);
         await tx.delete(suppliers);
         await tx.delete(godowns);
@@ -483,9 +495,20 @@ export const productsRouter = router({
 
   upsert: guard("products", "write")
     .input(productInput)
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const d = await db();
       return d.transaction(async tx => {
+        const hasDistributorControls =
+          input.distributorStockLimit !== undefined ||
+          input.distributorOrderingEnabled !== undefined ||
+          input.hideWhenOutOfStock !== undefined ||
+          input.visibleToClients !== undefined;
+        if (hasDistributorControls && ctx.user.role !== "admin")
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message:
+              "Only the manufacturer administrator can change distributor controls.",
+          });
         if (input.id) {
           const [current] = await tx
             .select()
@@ -510,29 +533,38 @@ export const productsRouter = router({
                   "Stock unit cannot change after a ledger entry exists.",
               });
           }
+          const values: Record<string, unknown> = {
+            sku: input.sku,
+            name: input.name,
+            oilType: input.oilType,
+            kind: input.kind,
+            stockUnit: input.stockUnit,
+            packSize: input.packSize,
+            packUnit: input.packUnit,
+            density: input.density,
+            hsnCode: input.hsnCode,
+            gstRate: input.gstRate,
+            salePrice: input.salePrice,
+            mrp: input.mrp,
+            purchasePrice: input.purchasePrice,
+            reorderLevel: input.reorderLevel,
+            active: input.active,
+            imageUrl: input.imageUrl,
+            images360: input.images360,
+            description: input.description,
+          };
+          if (input.visibleToClients !== undefined)
+            values.visibleToClients = input.visibleToClients;
+          if (input.distributorStockLimit !== undefined)
+            values.distributorStockLimit = input.distributorStockLimit;
+          if (input.distributorOrderingEnabled !== undefined)
+            values.distributorOrderingEnabled =
+              input.distributorOrderingEnabled;
+          if (input.hideWhenOutOfStock !== undefined)
+            values.hideWhenOutOfStock = input.hideWhenOutOfStock;
           await tx
             .update(products)
-            .set({
-              sku: input.sku,
-              name: input.name,
-              oilType: input.oilType,
-              kind: input.kind,
-              stockUnit: input.stockUnit,
-              packSize: input.packSize,
-              packUnit: input.packUnit,
-              density: input.density,
-              hsnCode: input.hsnCode,
-              gstRate: input.gstRate,
-              salePrice: input.salePrice,
-              mrp: input.mrp,
-              purchasePrice: input.purchasePrice,
-              reorderLevel: input.reorderLevel,
-              active: input.active,
-              imageUrl: input.imageUrl,
-              images360: input.images360,
-              visibleToClients: input.visibleToClients ?? true,
-              description: input.description,
-            })
+            .set(values as any)
             .where(eq(products.id, input.id));
           return { id: input.id };
         }
@@ -554,7 +586,10 @@ export const productsRouter = router({
           active: input.active,
           imageUrl: input.imageUrl,
           images360: input.images360,
-          visibleToClients: input.visibleToClients ?? true,
+          visibleToClients: input.visibleToClients ?? false,
+          distributorStockLimit: input.distributorStockLimit ?? 0,
+          distributorOrderingEnabled: input.distributorOrderingEnabled ?? false,
+          hideWhenOutOfStock: input.hideWhenOutOfStock ?? false,
           description: input.description,
         });
         return { id: Number(result[0].insertId) };
@@ -563,7 +598,9 @@ export const productsRouter = router({
 
   toggleVisibility: guard("products", "write")
     .input(z.object({ id, visible: z.boolean() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== "admin")
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only the manufacturer administrator can publish or hide products." });
       const d = await db();
       await d
         .update(products)
@@ -594,6 +631,24 @@ export const productsRouter = router({
         })
         .where(eq(products.id, input.id));
       return { success: true };
+    }),
+
+  uploadImage: guard("products", "write")
+    .input(
+      z.object({
+        productId: id,
+        view: z.enum(["front", "right", "back", "left", "top", "bottom"]),
+        mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+        base64: z.string().min(1),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      return uploadProductImage({
+        productId: input.productId,
+        view: input.view,
+        mimeType: input.mimeType,
+        base64: input.base64,
+      });
     }),
 });
 
@@ -726,15 +781,13 @@ export const priceListsRouter = router({
           listId = Number(result[0].insertId);
         }
         if (input.items.length)
-          await tx
-            .insert(priceListItems)
-            .values(
-              input.items.map(item => ({
-                priceListId: listId!,
-                productId: item.productId,
-                rate: item.rate,
-              }))
-            );
+          await tx.insert(priceListItems).values(
+            input.items.map(item => ({
+              priceListId: listId!,
+              productId: item.productId,
+              rate: item.rate,
+            }))
+          );
         return { id: listId };
       });
     }),
