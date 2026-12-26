@@ -26,19 +26,21 @@ Use actual manufacturer-provided product photos. Multi-angle imagery is a set of
 
 ## Routes
 
-| Route | Audience | Purpose |
-|---|---|---|
-| `/`, `/store` | Public, clients and staff | Published product catalogue |
-| `/client-auth` | Public applicants | Distributor application and approved-account login |
-| `/staff-login` | Staff | Existing ERP login |
-| `/portal` | Approved distributors | Cart, real orders and own-order history |
-| `/dashboard` | Authorised staff | ERP dashboard |
-| `/products` | Product-authorised staff | Product masters, media and manufacturer distribution controls |
-| `/distributors` | Admin manufacturer | Application review and approval |
-| `/customers` | Authorised staff | Existing ERP customer/distributor master register |
-| Other existing ERP routes | Authorised staff | Inventory, suppliers, purchases, manufacturing, sales, transport, payments, expenses, reports, settings, users and notifications |
+| Route                     | Audience                              | Purpose                                                                                                                          |
+| ------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `/`, `/store`             | Public, clients and staff             | Published product catalogue                                                                                                      |
+| `/client-auth`            | Public applicants                     | Distributor application and approved-account login                                                                               |
+| `/staff-login`            | Manufacturer admin and assigned staff | Admin Login; existing ERP authentication URL retained                                                                            |
+| `/portal`                 | Approved distributors                 | Cart, real orders and own-order history                                                                                          |
+| `/dashboard`              | Authorised staff                      | ERP dashboard                                                                                                                    |
+| `/products`               | Product-authorised staff              | Product masters, media and manufacturer distribution controls                                                                    |
+| `/distributors`           | Admin manufacturer                    | Application review and approval                                                                                                  |
+| `/customers`              | Authorised staff                      | Existing ERP customer/distributor master register                                                                                |
+| Other existing ERP routes | Authorised staff                      | Inventory, suppliers, purchases, manufacturing, sales, transport, payments, expenses, reports, settings, users and notifications |
 
 The catalogue is outside the authenticated staff shell so signed-in staff can still inspect the public front page. Distributor permissions are distinct from staff roles. Approval never grants Admin, Accounts, Stores or Sales access.
+
+The public header exposes Admin Login at `/staff-login` on desktop and mobile. Administrator-only `/users` management creates non-client staff accounts with bcrypt-hashed passwords and the existing Accounts, Stores or Sales permissions. Staff creation does not overwrite existing accounts, return password hashes, send external notifications or require new schema. Distributor accounts remain in the separate approval workflow and cannot be assigned staff roles there. The login label does not change authentication or grant staff administrator privileges.
 
 ## Distributor identity and approval
 

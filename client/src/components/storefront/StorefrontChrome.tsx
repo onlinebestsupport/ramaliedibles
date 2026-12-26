@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { ArrowRight, ShoppingBag, Sprout } from "lucide-react";
+import { ArrowRight, ShieldCheck, ShoppingBag, Sprout } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -19,10 +19,10 @@ export function StorefrontHeader({
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-[#ded7c7]/80 bg-[#fffdf7]/90 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4 sm:flex-nowrap sm:px-8">
         <Link
           href={portal ? "/portal" : "/store"}
-          className="flex items-center gap-3"
+          className="flex shrink-0 items-center gap-3"
           aria-label="Ramali home"
         >
           <span className="grid size-10 place-items-center rounded-2xl bg-[#52603b] text-[#fffdf7] shadow-[0_6px_16px_rgba(82,96,59,0.2)]">
@@ -37,7 +37,10 @@ export function StorefrontHeader({
             </span>
           </span>
         </Link>
-        <nav className="flex items-center gap-2 sm:gap-3">
+        <nav
+          aria-label="Storefront navigation"
+          className="flex flex-wrap items-center gap-3 sm:gap-4"
+        >
           {portal ? (
             <Link
               href="/store"
@@ -46,12 +49,23 @@ export function StorefrontHeader({
               Browse oils
             </Link>
           ) : (
-            <Link
-              href="/client-auth"
-              className="text-sm font-semibold text-[#52603b] transition-colors hover:text-[#9a7a3a]"
-            >
-              Distributor access
-            </Link>
+            <>
+              <Link
+                href="/client-auth"
+                className="inline-flex min-h-11 items-center whitespace-nowrap text-sm font-semibold text-[#52603b] transition-colors hover:text-[#9a7a3a]"
+              >
+                Distributor access
+              </Link>
+              <Button
+                asChild
+                className="h-11 rounded-xl bg-[#52603b] px-4 text-white hover:bg-[#465335]"
+              >
+                <Link href="/staff-login" className="whitespace-nowrap">
+                  <ShieldCheck className="size-4" aria-hidden="true" />
+                  Admin Login
+                </Link>
+              </Button>
+            </>
           )}
           {portal && (
             <span

@@ -4,7 +4,7 @@
     { "path": "/store", "title": "Oil catalogue" },
     { "path": "/client-auth", "title": "Distributor application and login" },
     { "path": "/portal", "title": "Distributor shopping" },
-    { "path": "/staff-login", "title": "Staff login" },
+    { "path": "/staff-login", "title": "Admin Login" },
     { "path": "/dashboard", "title": "ERP dashboard" },
     { "path": "/distributors", "title": "Distributor approvals" },
     { "path": "/products", "title": "Products" },

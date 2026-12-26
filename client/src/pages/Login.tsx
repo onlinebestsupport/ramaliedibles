@@ -5,6 +5,7 @@ import { LogoMark, Wordmark } from "@/components/erp/kit";
 import { Package, Receipt, Truck, BarChart3 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { Link } from "wouter";
 
 export function LoginScreen() {
   const [email, setEmail] = useState("");
@@ -83,16 +84,20 @@ export function LoginScreen() {
             Oil Ledger
           </p>
           <h2 className="font-display text-2xl text-olive font-bold mt-2">
-            Open your company ledger
+            Admin Login
           </h2>
           <p className="mt-4 text-sm text-muted-foreground">
-            Sign in with your email and password. Your staff role determines
-            which ledgers you can view and update.
+            Manufacturer access to your company ledger. The admin manages staff
+            accounts and assigns Accounts, Stores or Sales controls.
+          </p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            Authorized staff can also sign in here using the credentials
+            provided by the admin. Access is limited to their assigned role.
           </p>
 
           <form
             className="mt-7 space-y-4"
-            onSubmit={(e) => {
+            onSubmit={e => {
               e.preventDefault();
               setError("");
               login.mutate({ email, password });
@@ -101,15 +106,19 @@ export function LoginScreen() {
             <Input
               type="email"
               placeholder="Email"
+              aria-label="Email"
+              autoComplete="username"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={e => setEmail(e.target.value)}
               required
             />
             <Input
               type="password"
               placeholder="Password"
+              aria-label="Password"
+              autoComplete="current-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={e => setPassword(e.target.value)}
               required
             />
             {error && <p className="text-sm text-red-600">{error}</p>}
@@ -118,9 +127,17 @@ export function LoginScreen() {
               className="w-full h-11"
               disabled={login.isPending}
             >
-              {login.isPending ? "Signing in..." : "Staff sign in"}
+              {login.isPending ? "Signing in..." : "Admin Login"}
             </Button>
           </form>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <Link href="/store" className="text-primary hover:underline">
+              Back to oils
+            </Link>
+            <Link href="/client-auth" className="text-primary hover:underline">
+              Distributor login
+            </Link>
+          </div>
         </div>
       </div>
     </div>

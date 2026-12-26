@@ -22,7 +22,9 @@ Prospective distributors apply through `/client-auth` with contact name, email, 
 
 Approved distributors sign in with the email/password entered at application. Pending and rejected applicants cannot log in, keep an approved session or order. Existing client accounts are not silently approved; the migration defaults them to pending while staff access remains unaffected. API responses never contain password hashes.
 
-Keep staff email/password sign-in at `/staff-login` and the ERP dashboard at `/dashboard`. Preserve server-enforced Admin, Accounts, Stores and Sales roles and all existing ERP module routes. Staff credentials are not reset by this feature.
+Show a visible **Admin Login** button on the public front page, including narrow mobile screens, linking to `/staff-login`. The manufacturer-facing login page and submit button use **Admin Login**, not Staff Login. Preserve this existing URL, email/password authentication, the ERP dashboard at `/dashboard` and all existing ERP module routes. Authorized staff use the same sign-in endpoint but receive only their assigned role permissions; the button label never grants administrator access. Existing credentials are not reset.
+
+Only the admin manages staff accounts and assigns their controls. Provide staff account creation with a name, unique email, password and a limited Accounts, Stores or Sales role, plus the existing administrator-only role management. Use the existing server-enforced role presets rather than introducing custom per-user permission settings. Keep distributors out of staff-role management and prevent self-escalation or removal of the last administrator. This follow-up does not require a database schema change or automatic creation of production accounts.
 
 ## Manufacturer-controlled availability
 

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -33,9 +34,10 @@ import {
   users,
 } from "../../drizzle/schema";
 import { guard, db, company } from "./core";
-import { router } from "../_core/trpc";
+import { adminProcedure, router } from "../_core/trpc";
 import type { EntryUnit, Role, StockUnit } from "../../shared/erp";
 import { uploadProductImage } from "./media";
+import { hashPassword, normalizeEmail } from "../auth";
 
 const id = z.number().int().positive();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
@@ -362,8 +364,51 @@ export const settingsRouter = router({
     }),
 });
 
+const staffAdminProcedure = adminProcedure.use(async ({ ctx, next }) => {
+  if (ctx.user.isClient)
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "A manufacturer staff account is required.",
+    });
+  return next({ ctx });
+});
+
+const staffCreateInput = z.object({
+  name: z.string().trim().min(1).max(200),
+  email: z.string().trim().email().max(320),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters.")
+    .refine(
+      password => Buffer.byteLength(password, "utf8") <= 72,
+      "Password must be no more than 72 bytes."
+    ),
+  role: z.enum(["accounts", "stores", "sales"]),
+});
+
+function duplicateKey(error: unknown): boolean {
+  let current = error;
+  // Drizzle wraps the driver's error in cause; do not inspect or expose SQL.
+  for (let depth = 0; depth < 5 && current; depth++) {
+    const detail = current as {
+      code?: string;
+      errno?: number;
+      cause?: unknown;
+    };
+    if (detail.code === "ER_DUP_ENTRY" || detail.errno === 1062) return true;
+    current = detail.cause;
+  }
+  return false;
+}
+
+const staffConflict = () =>
+  new TRPCError({
+    code: "CONFLICT",
+    message: "A user with that email already exists.",
+  });
+
 export const usersRouter = router({
-  list: guard("users", "read").query(async () =>
+  list: staffAdminProcedure.query(async () =>
     (await db())
       .select({
         id: users.id,
@@ -375,9 +420,48 @@ export const usersRouter = router({
         lastSignedIn: users.lastSignedIn,
       })
       .from(users)
+      .where(eq(users.isClient, false))
       .orderBy(desc(users.createdAt))
   ),
-  setRole: guard("users", "write")
+  createStaff: staffAdminProcedure
+    .input(staffCreateInput)
+    .mutation(async ({ input }) => {
+      const email = normalizeEmail(input.email);
+      const passwordHash = await hashPassword(input.password);
+      try {
+        const createdId = await (
+          await db()
+        ).transaction(async tx => {
+          const [existing] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(sql`lower(${users.email}) = ${email}`)
+            .for("update");
+          if (existing) throw staffConflict();
+
+          const result = await tx.insert(users).values({
+            openId: `staff-${randomUUID()}`,
+            name: input.name,
+            email,
+            passwordHash,
+            loginMethod: "password",
+            role: input.role,
+            isClient: false,
+          });
+          return Number(result[0].insertId);
+        });
+        return { created: true as const, id: createdId };
+      } catch (error) {
+        if (error instanceof TRPCError && error.code === "CONFLICT")
+          throw error;
+        if (duplicateKey(error)) throw staffConflict();
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Unable to create staff account. Please try again.",
+        });
+      }
+    }),
+  setRole: staffAdminProcedure
     .input(
       z.object({
         id,
@@ -397,6 +481,11 @@ export const usersRouter = router({
           throw new TRPCError({
             code: "NOT_FOUND",
             message: "User not found.",
+          });
+        if (target.isClient)
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Distributor accounts cannot receive staff roles.",
           });
         if (target.id === ctx.user.id && input.role !== "admin")
           throw new TRPCError({
@@ -600,7 +689,11 @@ export const productsRouter = router({
     .input(z.object({ id, visible: z.boolean() }))
     .mutation(async ({ input, ctx }) => {
       if (ctx.user.role !== "admin")
-        throw new TRPCError({ code: "FORBIDDEN", message: "Only the manufacturer administrator can publish or hide products." });
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message:
+            "Only the manufacturer administrator can publish or hide products.",
+        });
       const d = await db();
       await d
         .update(products)
