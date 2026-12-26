@@ -9,6 +9,9 @@ import { LoadingBlock } from "./components/erp/kit";
 import { useAuth } from "./_core/hooks/useAuth";
 import { can, type Module } from "@shared/erp";
 import { LoginScreen, AwaitingAccess } from "./pages/Login";
+import { Storefront } from "./pages/Storefront";
+import { ClientAuth } from "./pages/ClientAuth";
+import { ClientPortal } from "./pages/ClientPortal";
 import NotFound from "./pages/NotFound";
 import Dashboard from "./pages/Dashboard";
 import Products from "./pages/Products";
@@ -24,6 +27,7 @@ import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import Users from "./pages/Users";
 import Notifications from "./pages/Notifications";
+
 function Access({ module, children }: { module: Module; children: ReactNode }) {
   const { user } = useAuth();
   if (!can(user?.role ?? "user", module, "read"))
@@ -40,6 +44,7 @@ function Access({ module, children }: { module: Module; children: ReactNode }) {
     );
   return <>{children}</>;
 }
+
 function Root() {
   const { user } = useAuth();
   if (!can(user?.role ?? "user", "dashboard", "read"))
@@ -50,10 +55,11 @@ function Root() {
     );
   return <Dashboard />;
 }
+
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={Root} />
+      <Route path="/dashboard" component={Root} />
       <Route path="/products">
         <Access module="products">
           <Products />
@@ -139,89 +145,3 @@ function Router() {
             <Access module="sales">
               <SalesList type={type} />
             </Access>
-          </Route>,
-        ];
-      })}
-      <Route path="/transport/challan/:id">
-        {p => (
-          <Access module="transport">
-            <Challan id={Number(p.id)} />
-          </Access>
-        )}
-      </Route>
-      <Route path="/transport">
-        <Access module="transport">
-          <Transport />
-        </Access>
-      </Route>
-      <Route path="/payments">
-        <Access module="payments">
-          <Payments />
-        </Access>
-      </Route>
-      <Route path="/expenses">
-        <Access module="expenses">
-          <Expenses />
-        </Access>
-      </Route>
-      <Route path="/reports">
-        <Access module="reports">
-          <Reports />
-        </Access>
-      </Route>
-      <Route path="/settings">
-        <Access module="settings">
-          <Settings />
-        </Access>
-      </Route>
-      <Route path="/users">
-        <Access module="users">
-          <Users />
-        </Access>
-      </Route>
-      <Route path="/notifications"><Access module="dashboard"><Notifications /></Access></Route>
-      <Route path="/404" component={NotFound} />
-      <Route component={NotFound} />
-    </Switch>
-  );
-}
-function Content() {
-  const { user, loading, error, refresh } = useAuth();
-  if (loading)
-    return (
-      <div className="max-w-xl mx-auto p-8">
-        <LoadingBlock />
-      </div>
-    );
-  if (error)
-    return (
-      <div className="max-w-lg m-auto p-8">
-        <h1 className="font-display text-xl">Unable to open the ledger</h1>
-        <p className="my-4 text-muted-foreground">
-          We could not verify your staff session. Please retry.
-        </p>
-        <button className="underline text-primary" onClick={() => refresh()}>
-          Retry sign-in check
-        </button>
-      </div>
-    );
-  if (!user) return <LoginScreen />;
-  if (user.role === "user") return <AwaitingAccess />;
-  return (
-    <AppShell>
-      <Router />
-    </AppShell>
-  );
-}
-export default function App() {
-  return (
-    <ErrorBoundary>
-      <ThemeProvider defaultTheme="light">
-        <TooltipProvider>
-          <Toaster richColors />
-          <Content />
-        </TooltipProvider>
-      </ThemeProvider>
-    </ErrorBoundary>
-  );
-}
